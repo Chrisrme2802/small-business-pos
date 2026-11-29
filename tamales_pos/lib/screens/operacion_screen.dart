@@ -1,14 +1,23 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../controllers/pos_controller.dart';
+import '../models/pedido.dart';
+import '../widgets/boton_cancelados.dart';
 import '../widgets/carrusel_ollas.dart';
+import '../widgets/dialogos/dialogo_reserva.dart';
 import '../widgets/stepper_cantidad.dart';
 import '../widgets/tarjeta_pedido.dart';
 import '../widgets/titulo_marcador.dart';
 
 /// Pantalla principal de operación diaria del punto de venta (Pestaña 1).
+///
+/// Muestra el carrusel de ollas, el inventario (con los tamales **reservados**
+/// por pedidos programados de hoy) y la lista de pedidos. En el filtro
+/// **Por entregar** los pedidos se separan en *Inmediatos* y *Programados*.
 class OperacionScreen extends StatefulWidget {
   /// Crea una instancia de [OperacionScreen].
   const OperacionScreen({super.key});
@@ -21,7 +30,25 @@ class _OperacionScreenState extends State<OperacionScreen> {
   String _busqueda = '';
   String _filtro = 'Todos';
 
+  /// Refresca la pantalla cada minuto para actualizar los pedidos atrasados y
+  /// las reservas conforme avanza la hora.
+  Timer? _reloj;
+
   static const Color _colorActivo = Color(0xFFD9F99D);
+
+  @override
+  void initState() {
+    super.initState();
+    _reloj = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _reloj?.cancel();
+    super.dispose();
+  }
 
   /// Abre el modal para **Inicializar** el inventario del día (borrando ollas
   /// y vendidos previos) o **Editar** manualmente las existencias actuales.
@@ -127,12 +154,32 @@ class _OperacionScreenState extends State<OperacionScreen> {
   Widget build(BuildContext context) {
     final p = context.watch<PosController>();
     final inv = p.inventario;
+    final reservado = p.reservadoParaHoy;
 
-    final pedidos = p.pedidosVisiblesEnOperacion.where((x) {
+    // Los cancelados salen de todas las categorías y viven en su propia ficha.
+    final todos = p.pedidosVisiblesEnOperacion;
+    final cancelados = todos.where((x) => x.cancelado).toList();
+
+    final pedidos = todos.where((x) {
+      if (x.cancelado) return false;
       if (_filtro == 'Por entregar' && x.entregado) return false;
       if (_filtro == 'Por cobrar' && x.pagado) return false;
       return x.cliente.toLowerCase().contains(_busqueda.toLowerCase());
     }).toList();
+
+    final List<Widget> tarjetas;
+    if (pedidos.isEmpty) {
+      tarjetas = const [
+        Padding(
+          padding: EdgeInsets.all(24),
+          child: Center(child: Text('Sin pedidos con este filtro.')),
+        ),
+      ];
+    } else if (_filtro == 'Por entregar') {
+      tarjetas = _agruparPorEntregar(pedidos);
+    } else {
+      tarjetas = [for (final x in pedidos) TarjetaPedido(pedido: x)];
+    }
 
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -213,6 +260,8 @@ class _OperacionScreenState extends State<OperacionScreen> {
               etiqueta: 'Listos',
               valorPuerco: inv.puercoCocidos,
               valorElote: inv.eloteCocidos,
+              reservaPuerco: reservado.puerco,
+              reservaElote: reservado.elote,
             ),
             _construirFilaInventario(
               etiqueta: 'Cociéndose',
@@ -247,6 +296,8 @@ class _OperacionScreenState extends State<OperacionScreen> {
         const SizedBox(height: 8),
         Wrap(
           spacing: 8,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             for (final f in ['Todos', 'Por entregar', 'Por cobrar'])
               ChoiceChip(
@@ -255,16 +306,108 @@ class _OperacionScreenState extends State<OperacionScreen> {
                 selectedColor: _colorActivo,
                 onSelected: (_) => setState(() => _filtro = f),
               ),
+            // Ficha compacta: solo aparece si hay pedidos cancelados.
+            BotonCancelados(cancelados: cancelados),
           ],
         ),
         const SizedBox(height: 8),
-        if (pedidos.isEmpty)
-          const Padding(
-            padding: EdgeInsets.all(24),
-            child: Center(child: Text('Sin pedidos con este filtro.')),
-          )
-        else
-          for (final x in pedidos) TarjetaPedido(pedido: x),
+        ...tarjetas,
+      ],
+    );
+  }
+
+  /// Separa los pedidos pendientes en dos grupos con encabezado:
+  ///
+  /// 1. **Inmediatos** (sin hora programada), del más antiguo al más reciente,
+  ///    porque el cliente está esperando.
+  /// 2. **Programados**, en orden de hora de entrega. Los que ya pasaron de
+  ///    hora aparecen primero por naturaleza del orden y se marcan "Atrasado".
+  List<Widget> _agruparPorEntregar(List<Pedido> pedidos) {
+    final inmediatos = pedidos.where((x) => x.horaEntrega == null).toList()
+      ..sort((a, b) => a.horaRegistro.compareTo(b.horaRegistro));
+    final programados = pedidos.where((x) => x.horaEntrega != null).toList()
+      ..sort((a, b) => a.horaEntrega!.compareTo(b.horaEntrega!));
+
+    return [
+      if (inmediatos.isNotEmpty) ...[
+        _encabezadoGrupo(
+          icono: Icons.bolt,
+          titulo: 'Inmediatos',
+          cantidad: inmediatos.length,
+          color: Colors.amber.shade900,
+        ),
+        for (final x in inmediatos) TarjetaPedido(pedido: x),
+      ],
+      if (programados.isNotEmpty) ...[
+        _encabezadoGrupo(
+          icono: Icons.schedule,
+          titulo: 'Programados',
+          cantidad: programados.length,
+          color: Colors.indigo.shade700,
+        ),
+        for (final x in programados) TarjetaPedido(pedido: x),
+      ],
+    ];
+  }
+
+  /// Encabezado de grupo con ícono, título, conteo y una línea que se extiende.
+  Widget _encabezadoGrupo({
+    required IconData icono,
+    required String titulo,
+    required int cantidad,
+    required Color color,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 10, bottom: 2),
+      child: Row(
+        children: [
+          Icon(icono, size: 18, color: color),
+          const SizedBox(width: 6),
+          Text(
+            '$titulo ($cantidad)',
+            style: TextStyle(fontWeight: FontWeight.w800, color: color),
+          ),
+          const SizedBox(width: 8),
+          Expanded(child: Divider(color: color.withAlpha(90), height: 1)),
+        ],
+      ),
+    );
+  }
+
+  /// Número centrado de una celda del inventario. Si [reserva] es mayor que
+  /// cero muestra a su lado una ficha `-N` que abre el desglose de reservas.
+  Widget _celdaNumero(int valor, TextStyle estilo, {int reserva = 0}) {
+    if (reserva <= 0) {
+      return Text('$valor', textAlign: TextAlign.center, style: estilo);
+    }
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Text('$valor', style: estilo),
+        const SizedBox(width: 6),
+        Tooltip(
+          message: 'Reservado para pedidos programados de hoy',
+          child: InkWell(
+            borderRadius: BorderRadius.circular(10),
+            onTap: () => mostrarReservasListos(context),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+              decoration: BoxDecoration(
+                color: Colors.orange.shade50,
+                border: Border.all(color: Colors.orange.shade300),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(
+                '-$reserva',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.orange.shade900,
+                ),
+              ),
+            ),
+          ),
+        ),
       ],
     );
   }
@@ -273,6 +416,8 @@ class _OperacionScreenState extends State<OperacionScreen> {
     required String etiqueta,
     required int valorPuerco,
     required int valorElote,
+    int reservaPuerco = 0,
+    int reservaElote = 0,
     bool esTotal = false,
   }) {
     final estiloNumero = TextStyle(
@@ -295,8 +440,18 @@ class _OperacionScreenState extends State<OperacionScreen> {
             ),
           ),
         ),
-        Text('$valorPuerco', textAlign: TextAlign.center, style: estiloNumero),
-        Text('$valorElote', textAlign: TextAlign.center, style: estiloNumero),
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 3),
+          child: _celdaNumero(
+            valorPuerco,
+            estiloNumero,
+            reserva: reservaPuerco,
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 3),
+          child: _celdaNumero(valorElote, estiloNumero, reserva: reservaElote),
+        ),
       ],
     );
   }

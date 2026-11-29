@@ -14,12 +14,16 @@ import 'tarjeta_ticket.dart';
 ///
 /// Muestra el nombre del cliente, el importe total (con el precio original
 /// tachado si hay precio especial), el desglose de piezas de puerco y elote,
-/// la hora de entrega o registro, interruptores rápidos (`FilterChip`) para
-/// entrega y cobro, y un menú con las opciones de editar, precio especial y
-/// cancelar (esta última protegida por cuenta regresiva).
+/// la hora de entrega o registro (y la de la última edición, si la hay),
+/// interruptores rápidos (`FilterChip`) para entrega y cobro, y un menú con
+/// las opciones de editar, precio especial y cancelar.
 ///
 /// Los **regalos** se distinguen con color lila, muestran su motivo y solo
 /// ofrecen el interruptor de entrega, porque nunca se cobran.
+///
+/// Los pedidos de **semanas cerradas** son de solo lectura: los interruptores
+/// quedan deshabilitados y el menú se reemplaza por un candado. Tocar la
+/// tarjeta sigue abriendo el ticket.
 class TarjetaPedido extends StatelessWidget {
   /// Datos del pedido que se renderizará en la tarjeta.
   final Pedido pedido;
@@ -60,6 +64,60 @@ class TarjetaPedido extends StatelessWidget {
     }
   }
 
+  /// Etiqueta compacta del estado de entrega de un pedido pendiente:
+  /// **Inmediato** (con su hora de registro), **Programado** (con su hora de
+  /// entrega) o **Atrasado** si la hora programada ya pasó.
+  Widget _etiquetaEntrega() {
+    final hora = DateFormat.Hm();
+    final IconData icono;
+    final Color fondo;
+    final Color texto;
+    final String etiqueta;
+
+    if (pedido.horaEntrega == null) {
+      icono = Icons.bolt;
+      fondo = Colors.amber.shade50;
+      texto = Colors.amber.shade900;
+      etiqueta = 'Inmediato · ${hora.format(pedido.horaRegistro)}';
+    } else if (pedido.horaEntrega!.isBefore(DateTime.now())) {
+      icono = Icons.warning_amber_rounded;
+      fondo = Colors.red.shade50;
+      texto = Colors.red.shade800;
+      etiqueta = 'Atrasado · ${hora.format(pedido.horaEntrega!)}';
+    } else {
+      icono = Icons.schedule;
+      fondo = Colors.indigo.shade50;
+      texto = Colors.indigo.shade700;
+      etiqueta = 'Programado · ${hora.format(pedido.horaEntrega!)}';
+    }
+
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        decoration: BoxDecoration(
+          color: fondo,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icono, size: 14, color: texto),
+            const SizedBox(width: 4),
+            Text(
+              etiqueta,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: texto,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = context.read<PosController>();
@@ -72,6 +130,7 @@ class TarjetaPedido extends StatelessWidget {
     final esRegalo =
         pedido.esGratis && !pedido.cancelado && !pedido.esDevolucion;
     final conPrecioEspecial = pedido.tienePrecioEspecial && !pedido.cancelado;
+    final cerrado = pedido.semanaCerrada;
 
     // Reglas del menú: las devoluciones y los regalos no llevan precio especial.
     final puedeEditar =
@@ -179,12 +238,25 @@ class TarjetaPedido extends StatelessWidget {
                   color: pedido.cancelado ? Colors.black54 : null,
                 ),
               ),
-              Text(
-                pedido.horaEntrega == null
-                    ? 'Inmediato · ${DateFormat.Hm().format(pedido.horaRegistro)}'
-                    : 'Entrega ${DateFormat.Hm().format(pedido.horaEntrega!)}',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
+              // Pendiente de entrega: etiqueta de color (inmediato, programado o
+              // atrasado). Ya entregado: texto simple.
+              if (!pedido.entregado && !pedido.cancelado)
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: _etiquetaEntrega(),
+                )
+              else
+                Text(
+                  pedido.horaEntrega == null
+                      ? 'Inmediato · ${DateFormat.Hm().format(pedido.horaRegistro)}'
+                      : 'Entrega ${DateFormat.Hm().format(pedido.horaEntrega!)}',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              if (pedido.horaUltimaEdicion != null)
+                Text(
+                  'Editado ${DateFormat.Hm().format(pedido.horaUltimaEdicion!)}',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
               if (!pedido.cancelado) ...[
                 const SizedBox(height: 6),
                 Row(
@@ -202,14 +274,20 @@ class TarjetaPedido extends StatelessWidget {
                             selectedColor: esRegalo
                                 ? _regaloActivo
                                 : _colorActivo,
-                            onSelected: (_) {
-                              final error = p.alternarEntregado(pedido.id);
-                              if (error != null && context.mounted) {
-                                ScaffoldMessenger.of(
-                                  context,
-                                ).showSnackBar(SnackBar(content: Text(error)));
-                              }
-                            },
+                            // Semana cerrada: solo lectura.
+                            onSelected: cerrado
+                                ? null
+                                : (_) {
+                                    final error = p.alternarEntregado(
+                                      pedido.id,
+                                    );
+                                    if (error != null && context.mounted) {
+                                      ScaffoldMessenger.of(context)
+                                          .showSnackBar(
+                                            SnackBar(content: Text(error)),
+                                          );
+                                    }
+                                  },
                           ),
                           // Los regalos nunca se cobran: sin chip de pago.
                           if (!esRegalo)
@@ -219,48 +297,63 @@ class TarjetaPedido extends StatelessWidget {
                               ),
                               selected: pedido.pagado,
                               selectedColor: _colorActivo,
-                              onSelected: (_) => p.alternarPagado(pedido.id),
+                              onSelected: cerrado
+                                  ? null
+                                  : (_) => p.alternarPagado(pedido.id),
                             ),
                         ],
                       ),
                     ),
-                    PopupMenuButton<String>(
-                      tooltip: 'Más opciones',
-                      icon: const Icon(Icons.more_vert, size: 20),
-                      onSelected: (v) {
-                        switch (v) {
-                          case 'editar':
-                            mostrarEditarPedido(context, pedido);
-                          case 'precio':
-                            mostrarPrecioEspecial(context, pedido);
-                          case 'cancelar':
-                            _confirmarCancelacion(context);
-                        }
-                      },
-                      itemBuilder: (_) => [
-                        PopupMenuItem(
-                          value: 'editar',
-                          enabled: puedeEditar,
-                          child: const Text('Editar pedido'),
-                        ),
-                        PopupMenuItem(
-                          value: 'precio',
-                          enabled: admitePrecioEspecial,
-                          child: Text(
-                            pedido.tienePrecioEspecial
-                                ? 'Cambiar precio especial'
-                                : 'Precio especial',
+                    if (cerrado)
+                      const Tooltip(
+                        message: 'Semana cerrada: solo lectura',
+                        child: Padding(
+                          padding: EdgeInsets.all(8),
+                          child: Icon(
+                            Icons.lock_outline,
+                            size: 18,
+                            color: Colors.black45,
                           ),
                         ),
-                        PopupMenuItem(
-                          value: 'cancelar',
-                          child: Text(
-                            'Cancelar pedido',
-                            style: TextStyle(color: Colors.red.shade700),
+                      )
+                    else
+                      PopupMenuButton<String>(
+                        tooltip: 'Más opciones',
+                        icon: const Icon(Icons.more_vert, size: 20),
+                        onSelected: (v) {
+                          switch (v) {
+                            case 'editar':
+                              mostrarEditarPedido(context, pedido);
+                            case 'precio':
+                              mostrarPrecioEspecial(context, pedido);
+                            case 'cancelar':
+                              _confirmarCancelacion(context);
+                          }
+                        },
+                        itemBuilder: (_) => [
+                          PopupMenuItem(
+                            value: 'editar',
+                            enabled: puedeEditar,
+                            child: const Text('Editar pedido'),
                           ),
-                        ),
-                      ],
-                    ),
+                          PopupMenuItem(
+                            value: 'precio',
+                            enabled: admitePrecioEspecial,
+                            child: Text(
+                              pedido.tienePrecioEspecial
+                                  ? 'Cambiar precio especial'
+                                  : 'Precio especial',
+                            ),
+                          ),
+                          PopupMenuItem(
+                            value: 'cancelar',
+                            child: Text(
+                              'Cancelar pedido',
+                              style: TextStyle(color: Colors.red.shade700),
+                            ),
+                          ),
+                        ],
+                      ),
                   ],
                 ),
               ],

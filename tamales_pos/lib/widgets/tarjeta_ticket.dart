@@ -1,14 +1,12 @@
-import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
-import 'package:path_provider/path_provider.dart';
-import 'package:share_plus/share_plus.dart';
 
 import '../models/pedido.dart';
+import '../services/compartir_service.dart';
 import 'titulo_marcador.dart';
 
 /// Abre un diálogo modal centrando el recibo digital [TarjetaTicket] de [pedido]
@@ -43,7 +41,11 @@ Future<void> mostrarTicket(BuildContext context, Pedido pedido) {
 ///
 /// Conserva la estética cálida de la app para consulta rápida y genera aparte
 /// un **ticket formal tipo nota de venta térmica** en PNG de alta resolución
-/// al pulsar **Compartir ticket** o **Guardar PNG**.
+/// al pulsar **Compartir ticket**.
+///
+/// Además del desglose normal, el ticket indica cuando el pedido es un
+/// **regalo** (con su motivo), cuando tiene un **precio especial** (subtotal,
+/// diferencia y total) y cuando fue **editado** después de su creación.
 class TarjetaTicket extends StatefulWidget {
   /// Pedido cuyos detalles se renderizan en el comprobante.
   final Pedido pedido;
@@ -56,17 +58,23 @@ class TarjetaTicket extends StatefulWidget {
 }
 
 class _TarjetaTicketState extends State<TarjetaTicket> {
-  /// Llave del botón compartir para pasar [sharePositionOrigin] en Windows/iPad.
+  /// Llave del botón compartir para anclar la hoja de compartir (iPad).
   final GlobalKey _botonCompartirKey = GlobalKey();
 
   /// Evita pulsaciones múltiples mientras se renderiza y comparte el ticket PNG.
   bool _compartiendo = false;
+
+  /// Ancho en píxeles del ticket formal exportado.
+  static const double _anchoTicket = 580;
 
   /// Formateador de moneda en pesos mexicanos (`$0.00`).
   static final NumberFormat _moneda = NumberFormat.currency(
     locale: 'es_MX',
     symbol: '\$',
   );
+
+  /// Formato de fecha y hora usado en el ticket formal.
+  static final DateFormat _fechaHora = DateFormat('dd/MM/yyyy  HH:mm');
 
   /// Devuelve un folio corto y legible a partir de [Pedido.id].
   String get _folioLegible {
@@ -75,27 +83,63 @@ class _TarjetaTicketState extends State<TarjetaTicket> {
     return '#${limpio.substring(limpio.length - 8)}';
   }
 
-  /// Revisa si es gratis y si no manda el valor normal
+  /// `true` si el pedido es un regalo vigente.
+  bool get _esRegalo =>
+      widget.pedido.esGratis &&
+      !widget.pedido.cancelado &&
+      !widget.pedido.esDevolucion;
+
+  /// `true` si el pedido tiene un precio especial vigente.
+  bool get _conPrecioEspecial =>
+      widget.pedido.tienePrecioEspecial && !widget.pedido.cancelado;
+
+  /// Diferencia entre el precio especial y el total calculado, con signo
+  /// (por ejemplo `-$30.00`).
+  String get _diferenciaPrecioEspecial {
+    final d = widget.pedido.precioEspecial! - widget.pedido.totalCalculado;
+    return '${d < 0 ? '-' : '+'}${_moneda.format(d.abs())}';
+  }
+
+  /// Etiqueta de la diferencia: descuento si baja el total, ajuste si lo sube.
+  String get _etiquetaPrecioEspecial =>
+      widget.pedido.precioEspecial! < widget.pedido.totalCalculado
+      ? 'Descuento (precio especial)'
+      : 'Ajuste (precio especial)';
+
+  /// Revisa si es gratis y, si no, devuelve el valor formateado en pesos.
   String _importe(double valor) =>
       widget.pedido.esGratis ? 'GRATIS' : _moneda.format(valor);
 
-  /// Dibuja en memoria mediante [ui.PictureRecorder] un ticket formal tipo
-  /// impresora térmica de tienda (fondo blanco, tipografía monoespaciada,
-  /// columnas alineadas y totales) y lo devuelve como bytes PNG.
-  Future<Uint8List> _generarImagenTicketFormal() async {
+  /// Texto del estatus del pedido para el ticket y el portapapeles.
+  String get _textoEstatus {
     final p = widget.pedido;
-    const double ancho = 580;
+    if (p.cancelado) return 'CANCELADO';
+    if (p.esGratis) return 'CORTESÍA';
+    return p.pagado ? 'PAGADO' : 'PENDIENTE DE PAGO';
+  }
+
+  /// Dibuja el ticket formal sobre [canvas] y devuelve la coordenada `y` final.
+  ///
+  /// Si [altoFondo] es mayor que cero, pinta primero el fondo blanco y el
+  /// borde con esa altura. Se llama dos veces: una con `0` para medir el alto
+  /// real del contenido y otra para dibujar con fondo y borde exactos.
+  double _renderizarTicketFormal(Canvas canvas, double altoFondo) {
+    final p = widget.pedido;
+    const double ancho = _anchoTicket;
     const double margenX = 36;
     const double anchoUtil = ancho - (margenX * 2);
 
-    final recorder = ui.PictureRecorder();
-    final canvas = Canvas(recorder);
-
-    final fondoBlanco = Paint()..color = const Color(0xFFFFFFFF);
-    final bordeSutil = Paint()
-      ..color = const Color(0xFFD4D4D8)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2;
+    if (altoFondo > 0) {
+      final rectTotal = Rect.fromLTWH(0, 0, ancho, altoFondo);
+      canvas.drawRect(rectTotal, Paint()..color = const Color(0xFFFFFFFF));
+      canvas.drawRect(
+        rectTotal.deflate(6),
+        Paint()
+          ..color = const Color(0xFFD4D4D8)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2,
+      );
+    }
 
     TextPainter crearTexto(
       String texto, {
@@ -103,7 +147,6 @@ class _TarjetaTicketState extends State<TarjetaTicket> {
       FontWeight weight = FontWeight.w500,
       Color color = const Color(0xFF111827),
       TextAlign align = TextAlign.left,
-      double? maxWidth,
     }) {
       final tp = TextPainter(
         text: TextSpan(
@@ -120,28 +163,9 @@ class _TarjetaTicketState extends State<TarjetaTicket> {
         textAlign: align,
         textDirection: ui.TextDirection.ltr,
       );
-      tp.layout(maxWidth: maxWidth ?? anchoUtil);
+      tp.layout(maxWidth: anchoUtil);
       return tp;
     }
-
-    final subtotalPuerco = p.cantidadPuerco * p.precioPuercoAplicado;
-    final subtotalElote = p.cantidadElote * p.precioEloteAplicado;
-
-    final fechaTexto = DateFormat('dd/MM/yyyy  HH:mm').format(p.horaRegistro);
-    final tarifaTexto = p.tarifa == TipoTarifa.tienda ? 'TIENDA' : 'PÚBLICO';
-    final estadoPago = p.cancelado
-        ? 'CANCELADO'
-        : (p.esGratis
-              ? 'CORTESÍA'
-              : (p.pagado ? 'PAGADO' : 'PENDIENTE DE PAGO'));
-
-    double altoTotal = 460;
-    if (p.cantidadPuerco > 0) altoTotal += 62;
-    if (p.cantidadElote > 0) altoTotal += 62;
-
-    final rectTotal = Rect.fromLTWH(0, 0, ancho, altoTotal);
-    canvas.drawRect(rectTotal, fondoBlanco);
-    canvas.drawRect(rectTotal.deflate(6), bordeSutil);
 
     double y = 36;
 
@@ -202,6 +226,16 @@ class _TarjetaTicketState extends State<TarjetaTicket> {
       y += tp.height + 10;
     }
 
+    final subtotalPuerco = p.cantidadPuerco * p.precioPuercoAplicado;
+    final subtotalElote = p.cantidadElote * p.precioEloteAplicado;
+    final tarifaTexto = p.tarifa == TipoTarifa.tienda ? 'TIENDA' : 'PÚBLICO';
+
+    final colorEstatus = p.cancelado
+        ? const Color(0xFFB91C1C)
+        : (p.esGratis
+              ? const Color(0xFF5E35B1)
+              : (p.pagado ? const Color(0xFF15803D) : const Color(0xFFB45309)));
+
     // 1. Encabezado comercial
     dibujarCentrado(
       'TAMALES',
@@ -221,16 +255,20 @@ class _TarjetaTicketState extends State<TarjetaTicket> {
 
     // 2. Datos del comprobante
     dibujarFila('FOLIO:', _folioLegible, weight: FontWeight.w700);
-    dibujarFila('FECHA:', fechaTexto);
+    dibujarFila('FECHA:', _fechaHora.format(p.horaRegistro));
+    if (p.horaUltimaEdicion != null) {
+      dibujarFila('EDITADO:', _fechaHora.format(p.horaUltimaEdicion!));
+    }
     dibujarFila('CLIENTE:', p.cliente.toUpperCase(), weight: FontWeight.w700);
     dibujarFila('TARIFA:', tarifaTexto);
+    if (_esRegalo && p.motivoRegalo != null) {
+      dibujarFila('MOTIVO:', p.motivoRegalo!.toUpperCase());
+    }
     dibujarFila(
       'ESTATUS:',
-      estadoPago,
+      _textoEstatus,
       weight: FontWeight.w700,
-      color: p.cancelado
-          ? const Color(0xFFB91C1C)
-          : (p.pagado ? const Color(0xFF15803D) : const Color(0xFFB45309)),
+      color: colorEstatus,
       espacioDespues: 12,
     );
 
@@ -291,6 +329,28 @@ class _TarjetaTicketState extends State<TarjetaTicket> {
       weight: FontWeight.w600,
       espacioDespues: 8,
     );
+    if (_conPrecioEspecial) {
+      dibujarFila(
+        'SUBTOTAL:',
+        _moneda.format(p.totalCalculado),
+        size: 19,
+        espacioDespues: 6,
+      );
+      dibujarFila(
+        'PRECIO ESPECIAL:',
+        _diferenciaPrecioEspecial,
+        size: 19,
+        weight: FontWeight.w700,
+        color: const Color(0xFFB45309),
+        espacioDespues: 6,
+      );
+      dibujarCentrado(
+        'Total acordado con el cliente',
+        size: 14,
+        color: const Color(0xFF6B7280),
+        espacioDespues: 10,
+      );
+    }
     dibujarFila(
       'TOTAL A PAGAR:',
       _importe(p.totalPesos),
@@ -315,54 +375,54 @@ class _TarjetaTicketState extends State<TarjetaTicket> {
       espacioDespues: 0,
     );
 
+    return y;
+  }
+
+  /// Genera en memoria el ticket formal como bytes PNG.
+  ///
+  /// Dibuja en dos pasadas: la primera mide el alto real del contenido y la
+  /// segunda lo pinta con fondo y borde de esa altura exacta.
+  Future<Uint8List> _generarImagenTicketFormal() async {
+    final medidor = ui.PictureRecorder();
+    final alto = _renderizarTicketFormal(Canvas(medidor), 0) + 28;
+    medidor.endRecording().dispose();
+
+    final recorder = ui.PictureRecorder();
+    _renderizarTicketFormal(Canvas(recorder), alto);
     final picture = recorder.endRecording();
-    final image = await picture.toImage(ancho.toInt(), (y + 28).toInt());
+    final image = await picture.toImage(_anchoTicket.toInt(), alto.toInt());
     final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
     return byteData!.buffer.asUint8List();
   }
 
-  /// Genera el ticket formal en PNG. En Android/iOS abre la hoja nativa de
-  /// compartir; en Windows lo guarda directamente en la carpeta de Descargas
-  /// para evitar el fallo conocido del diálogo "Compartir" de Windows 11.
+  /// Genera el ticket formal en PNG y lo comparte según la plataforma: hoja
+  /// nativa en móvil, descarga o compartir del navegador en web y guardado en
+  /// Descargas en escritorio (ver `compartirPng`).
   Future<void> _compartirTicketFormal() async {
     if (_compartiendo) return;
     setState(() => _compartiendo = true);
 
     try {
-      final pngBytes = await _generarImagenTicketFormal();
-      final folioLimpio = _folioLegible.replaceAll('#', '');
-      final nombreArchivo = 'Ticket_Tamales_$folioLimpio.png';
+      final png = await _generarImagenTicketFormal();
+      final nombre = 'Ticket_Tamales_${_folioLegible.replaceAll('#', '')}.png';
 
-      if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
-        final dirDescargas =
-            await getDownloadsDirectory() ??
-            await getApplicationDocumentsDirectory();
-        final archivo = File(
-          '${dirDescargas.path}${Platform.pathSeparator}$nombreArchivo',
-        );
-        await archivo.writeAsBytes(pngBytes, flush: true);
+      // Ancla de la hoja de compartir (necesaria en iPad).
+      final caja =
+          _botonCompartirKey.currentContext?.findRenderObject() as RenderBox?;
+      final origen = caja == null
+          ? null
+          : caja.localToGlobal(Offset.zero) & caja.size;
 
-        if (Platform.isWindows) {
-          // Abre el Explorador de Windows con el ticket PNG ya seleccionado
-          await Process.run('explorer.exe', ['/select,', archivo.path]);
-        }
-
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Ticket guardado en Descargas: $nombreArchivo'),
-            ),
-          );
-        }
-        return;
+      final mensaje = await compartirPng(
+        bytes: png,
+        nombreArchivo: nombre,
+        titulo: 'Ticket Tamales',
+        origen: origen,
+      );
+      if (mensaje != null && mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(mensaje)));
       }
-
-      // En Android / iOS usa el menú nativo de compartir
-      final dir = await getTemporaryDirectory();
-      final archivo = File('${dir.path}/$nombreArchivo');
-      await archivo.writeAsBytes(pngBytes, flush: true);
-
-      await Share.shareXFiles([XFile(archivo.path)]);
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -382,13 +442,21 @@ class _TarjetaTicketState extends State<TarjetaTicket> {
       'Cliente: ${p.cliente}',
       'Tarifa: ${p.tarifa == TipoTarifa.tienda ? 'Tienda' : 'Público'}',
       'Fecha: ${DateFormat('dd/MM/yyyy HH:mm').format(p.horaRegistro)}',
-      'Estatus: ${p.cancelado ? 'CANCELADO' : (p.pagado ? 'Pagado' : 'Por cobrar')}',
+      if (p.horaUltimaEdicion != null)
+        'Editado: ${DateFormat('dd/MM/yyyy HH:mm').format(p.horaUltimaEdicion!)}',
+      if (_esRegalo && p.motivoRegalo != null)
+        'Motivo del regalo: ${p.motivoRegalo}',
+      'Estatus: ${p.cancelado ? 'CANCELADO' : (p.esGratis ? 'Regalo' : (p.pagado ? 'Pagado' : 'Por cobrar'))}',
       '---',
       if (p.cantidadPuerco > 0)
         '${p.cantidadPuerco} × Tamal de puerco (${_importe(p.precioPuercoAplicado)} c/u) = ${_importe(p.cantidadPuerco * p.precioPuercoAplicado)}',
       if (p.cantidadElote > 0)
         '${p.cantidadElote} × Tamal de elote (${_importe(p.precioEloteAplicado)} c/u) = ${_importe(p.cantidadElote * p.precioEloteAplicado)}',
       '---',
+      if (_conPrecioEspecial) ...[
+        'Subtotal: ${_moneda.format(p.totalCalculado)}',
+        'Precio especial: $_diferenciaPrecioEspecial (total acordado)',
+      ],
       'TOTAL (${p.totalPiezas} pzas): ${_importe(p.totalPesos)}',
     ];
 
@@ -465,6 +533,12 @@ class _TarjetaTicketState extends State<TarjetaTicket> {
                       fondo: Colors.red.shade100,
                       colorTexto: Colors.red.shade900,
                     )
+                  else if (_esRegalo)
+                    _construirEtiquetaEstado(
+                      texto: 'REGALO',
+                      fondo: const Color(0xFFD1C4E9),
+                      colorTexto: const Color(0xFF5E35B1),
+                    )
                   else
                     _construirEtiquetaEstado(
                       texto: pedido.pagado ? 'PAGADO' : 'POR COBRAR',
@@ -488,6 +562,17 @@ class _TarjetaTicketState extends State<TarjetaTicket> {
                 valor: DateFormat('dd/MM/yyyy HH:mm')
                     .format(pedido.horaRegistro),
               ),
+              if (pedido.horaUltimaEdicion != null)
+                _construirFilaMetadato(
+                  etiqueta: 'Editado',
+                  valor: DateFormat('dd/MM/yyyy HH:mm')
+                      .format(pedido.horaUltimaEdicion!),
+                ),
+              if (_esRegalo && pedido.motivoRegalo != null)
+                _construirFilaMetadato(
+                  etiqueta: 'Motivo del regalo',
+                  valor: pedido.motivoRegalo!,
+                ),
 
               const Divider(height: 22),
 
@@ -509,6 +594,23 @@ class _TarjetaTicketState extends State<TarjetaTicket> {
               ],
 
               const Divider(height: 22),
+
+              if (_conPrecioEspecial) ...[
+                _construirFilaMetadato(
+                  etiqueta: 'Subtotal',
+                  valor: _moneda.format(pedido.totalCalculado),
+                ),
+                _construirFilaMetadato(
+                  etiqueta: _etiquetaPrecioEspecial,
+                  valor: _diferenciaPrecioEspecial,
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'Total acordado con el cliente',
+                  style: TextStyle(fontSize: 11, color: Colors.orange.shade800),
+                ),
+                const Divider(height: 22),
+              ],
 
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,

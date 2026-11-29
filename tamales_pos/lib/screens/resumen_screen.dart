@@ -1,4 +1,3 @@
-import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
@@ -9,6 +8,8 @@ import '../widgets/stepper_cantidad.dart';
 import '../widgets/tarjeta_estado_cuenta.dart';
 import '../widgets/tarjeta_pedido.dart';
 import '../widgets/titulo_marcador.dart';
+import '../widgets/graficas_resumen.dart';
+import '../widgets/desglose_ventas.dart';
 
 /// Pantalla de corte semanal, cobranza, devoluciones y analítica (Pestaña 3).
 ///
@@ -285,6 +286,19 @@ class _ResumenScreenState extends State<ResumenScreen> {
           ),
         ],
 
+        if (esSemanaActual)
+          Align(
+            alignment: Alignment.centerRight,
+            child: OutlinedButton.icon(
+              onPressed: movimientos.any((x) => x.pagado || x.cancelado)
+                  ? _cerrarSemana
+                  : null,
+              icon: const Icon(Icons.lock_clock, size: 18),
+              label: const Text('Cerrar semana'),
+            ),
+          ),
+        const SizedBox(height: 16),
+
         const SizedBox(height: 6),
         Text(subtituloSemana, style: Theme.of(context).textTheme.bodySmall),
         const SizedBox(height: 12),
@@ -305,19 +319,6 @@ class _ResumenScreenState extends State<ResumenScreen> {
           for (final dia in (porDia.keys.toList()..sort()))
             _DiaTile(dia: dia, pedidos: porDia[dia]!, moneda: _moneda),
 
-        if (esSemanaActual)
-          Align(
-            alignment: Alignment.centerRight,
-            child: OutlinedButton.icon(
-              onPressed: movimientos.any((x) => x.pagado || x.cancelado)
-                  ? _cerrarSemana
-                  : null,
-              icon: const Icon(Icons.lock_clock, size: 18),
-              label: const Text('Cerrar semana'),
-            ),
-          ),
-        const SizedBox(height: 16),
-
         Row(
           children: [
             _Kpi('Vendido neto', total, _moneda),
@@ -325,6 +326,8 @@ class _ResumenScreenState extends State<ResumenScreen> {
             _Kpi('Por cobrar', porCobrar, _moneda),
           ],
         ),
+        const SizedBox(height: 12),
+        DesgloseVentasPorTarifa(movimientos: movimientosVigentes), // NUEVO
         const SizedBox(height: 20),
 
         TituloMarcador(
@@ -370,91 +373,8 @@ class _ResumenScreenState extends State<ResumenScreen> {
 
         const TituloMarcador('Gráficas'),
         const SizedBox(height: 12),
-        Text('Ventas por día', style: Theme.of(context).textTheme.titleSmall),
-        SizedBox(height: 180, child: _graficaVentas(porDia)),
-        const SizedBox(height: 16),
-        Text(
-          'Horas pico (pedidos)',
-          style: Theme.of(context).textTheme.titleSmall,
-        ),
-        SizedBox(height: 180, child: _graficaHoras(soloPedidosVigentes)),
+        SeccionGraficas(pedidos: soloPedidosVigentes),
       ],
-    );
-  }
-
-  /// Configura los títulos de ejes para las gráficas de barras minimalistas.
-  FlTitlesData _titulos(String Function(int) etiqueta) => FlTitlesData(
-    topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-    rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-    leftTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-    bottomTitles: AxisTitles(
-      sideTitles: SideTitles(
-        showTitles: true,
-        getTitlesWidget: (v, _) => Padding(
-          padding: const EdgeInsets.only(top: 4),
-          child: Text(
-            etiqueta(v.toInt()),
-            style: const TextStyle(fontSize: 11),
-          ),
-        ),
-      ),
-    ),
-  );
-
-  /// Construye la gráfica de barras con los ingresos netos por día de la semana.
-  Widget _graficaVentas(Map<int, List<Pedido>> porDia) {
-    const letras = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
-    return BarChart(
-      BarChartData(
-        borderData: FlBorderData(show: false),
-        gridData: const FlGridData(show: false),
-        titlesData: _titulos((i) => letras[(i - 1).clamp(0, 6)]),
-        barGroups: [
-          for (var d = 1; d <= 7; d++)
-            BarChartGroupData(
-              x: d,
-              barRods: [
-                BarChartRodData(
-                  toY: (porDia[d] ?? [])
-                      .where((x) => !x.cancelado)
-                      .fold<double>(0, (a, x) => a + x.totalPesos),
-                  color: _colorMarcador,
-                  width: 16,
-                  borderRadius: BorderRadius.circular(3),
-                ),
-              ],
-            ),
-        ],
-      ),
-    );
-  }
-
-  /// Construye la gráfica de barras con la distribución horaria de pedidos vigentes.
-  Widget _graficaHoras(List<Pedido> pedidos) {
-    final conteo = <int, int>{};
-    for (final x in pedidos) {
-      conteo[x.horaRegistro.hour] = (conteo[x.horaRegistro.hour] ?? 0) + 1;
-    }
-    return BarChart(
-      BarChartData(
-        borderData: FlBorderData(show: false),
-        gridData: const FlGridData(show: false),
-        titlesData: _titulos((h) => h % 2 == 0 ? '$h' : ''),
-        barGroups: [
-          for (var h = 6; h <= 22; h++)
-            BarChartGroupData(
-              x: h,
-              barRods: [
-                BarChartRodData(
-                  toY: (conteo[h] ?? 0).toDouble(),
-                  color: Colors.black87,
-                  width: 9,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ],
-            ),
-        ],
-      ),
     );
   }
 }

@@ -4,11 +4,15 @@ import 'package:provider/provider.dart';
 
 import '../controllers/pos_controller.dart';
 import '../models/pedido.dart';
+import '../widgets/dialogos/dialogo_regalo.dart';
 import '../widgets/stepper_cantidad.dart';
 import '../widgets/tarjeta_ticket.dart';
 import '../widgets/titulo_marcador.dart';
 
 /// Pantalla de captura rápida de pedidos y generación de ticket (Pestaña 2).
+///
+/// Los regalos no se capturan aquí: se registran desde el ícono de regalo del
+/// encabezado, que abre un diálogo aparte con solo piezas y motivo.
 class TomarPedidoScreen extends StatefulWidget {
   /// Crea una instancia de [TomarPedidoScreen].
   const TomarPedidoScreen({super.key});
@@ -26,7 +30,6 @@ class _TomarPedidoScreenState extends State<TomarPedidoScreen> {
   int _cantElote = 0;
   Pedido? _creado;
   int _formKey = 0;
-  bool _gratis = false;
 
   static const Color _colorMarcador = Color(0xFFD9F99D);
 
@@ -64,7 +67,6 @@ class _TomarPedidoScreenState extends State<TomarPedidoScreen> {
       cantidadPuerco: _cantPuerco,
       cantidadElote: _cantElote,
       horaEntrega: entrega,
-      gratis: _gratis,
     );
     setState(() => _creado = pedido);
   }
@@ -78,7 +80,6 @@ class _TomarPedidoScreenState extends State<TomarPedidoScreen> {
     _inmediato = true;
     _hora = null;
     _formKey++;
-    _gratis = false;
   });
 
   @override
@@ -114,7 +115,16 @@ class _TomarPedidoScreenState extends State<TomarPedidoScreen> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        const TituloMarcador('Pedido'),
+        TituloMarcador(
+          'Pedido',
+          // Acceso discreto al registro de regalos: solo un ícono.
+          trailing: IconButton.outlined(
+            tooltip: 'Registrar regalo',
+            visualDensity: VisualDensity.compact,
+            icon: const Icon(Icons.card_giftcard, size: 20),
+            onPressed: () => mostrarDialogoRegalo(context),
+          ),
+        ),
         const SizedBox(height: 16),
 
         Autocomplete<String>(
@@ -147,13 +157,6 @@ class _TomarPedidoScreenState extends State<TomarPedidoScreen> {
           onSelectionChanged: (s) => setState(() => _tarifa = s.first),
         ),
         const SizedBox(height: 16),
-        FilterChip(
-          avatar: const Icon(Icons.card_giftcard, size: 18),
-          label: const Text('Gratis'),
-          selected: _gratis,
-          selectedColor: colorActivo,
-          onSelected: (v) => setState(() => _gratis = v),
-        ),
 
         const Text('Hora', style: TextStyle(fontWeight: FontWeight.w700)),
         const SizedBox(height: 6),

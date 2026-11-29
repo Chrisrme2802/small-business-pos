@@ -85,17 +85,15 @@ class _DialogoRegaloState extends State<_DialogoRegalo> {
             StepperCantidad(
               etiqueta: 'Puerco',
               valor: _puerco,
-              maximo: 999,
               onChanged: (v) => setState(() => _puerco = v),
             ),
-            const SizedBox(height: 12),
-
+            const SizedBox(height: 8),
             StepperCantidad(
               etiqueta: 'Elote',
               valor: _elote,
-              maximo: 999,
               onChanged: (v) => setState(() => _elote = v),
             ),
+            const SizedBox(height: 12),
             const Text('Motivo', style: TextStyle(fontWeight: FontWeight.w700)),
             const SizedBox(height: 6),
             Wrap(

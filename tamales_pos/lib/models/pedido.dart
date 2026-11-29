@@ -34,7 +34,7 @@ class Pedido {
   /// Precio unitario aplicado por cada pieza de elote.
   final double precioEloteAplicado;
 
-  /// Fecha y hora exacta en que se registró el movimiento.
+  /// Fecha y hora exacta en que se registró (creó) el movimiento. Nunca cambia.
   final DateTime horaRegistro;
 
   /// Hora programada de entrega (`null` si es entrega inmediata).
@@ -64,8 +64,13 @@ class Pedido {
   /// por ejemplo para familiares). `null` si el pedido usa los precios normales.
   final double? precioEspecial;
 
-  /// Motivo del regalo (Tienda, Cliente, Familia o texto propio); `null` si no es regalo.
+  /// Motivo del regalo (Tienda, Cliente, Familia o texto propio). `null` si el
+  /// pedido no es un regalo o es un regalo antiguo sin motivo registrado.
   final String? motivoRegalo;
+
+  /// Última vez que se editó el pedido (datos o precio especial). `null` si
+  /// nunca se editó. La creación se conserva aparte en [horaRegistro].
+  final DateTime? horaUltimaEdicion;
 
   /// Crea una instancia inmutable de [Pedido].
   const Pedido({
@@ -86,13 +91,14 @@ class Pedido {
     this.cancelado = false,
     this.precioEspecial,
     this.motivoRegalo,
+    this.horaUltimaEdicion,
   });
 
   /// Suma total de piezas incluidas en el movimiento.
   int get totalPiezas => cantidadPuerco + cantidadElote;
 
   /// Suma de piezas por sus precios aplicados, **ignorando** cualquier
-  /// [precioEspecial]. Sirve para mostrar el total original tachado.
+  /// [precioEspecial]. Sirve para mostrar el total original.
   double get totalCalculado =>
       (cantidadPuerco * precioPuercoAplicado) +
       (cantidadElote * precioEloteAplicado);
@@ -112,6 +118,10 @@ class Pedido {
 
   /// Indica si el pedido es una cortesía (precios aplicados en cero).
   bool get esGratis => precioPuercoAplicado == 0 && precioEloteAplicado == 0;
+
+  /// Indica si el pedido pertenece a una semana ya cerrada. Esos pedidos son
+  /// **de solo lectura**: no se editan, cobran, entregan ni cancelan.
+  bool get semanaCerrada => semanaId != 'actual';
 
   /// Devuelve una copia modificando únicamente los campos especificados.
   ///
@@ -138,6 +148,7 @@ class Pedido {
     double? precioEspecial,
     bool limpiarPrecioEspecial = false,
     String? motivoRegalo,
+    DateTime? horaUltimaEdicion,
   }) {
     return Pedido(
       id: id ?? this.id,
@@ -163,6 +174,7 @@ class Pedido {
           ? null
           : (precioEspecial ?? this.precioEspecial),
       motivoRegalo: motivoRegalo ?? this.motivoRegalo,
+      horaUltimaEdicion: horaUltimaEdicion ?? this.horaUltimaEdicion,
     );
   }
 
@@ -186,13 +198,15 @@ class Pedido {
       'cancelado': cancelado,
       'precioEspecial': precioEspecial,
       'motivoRegalo': motivoRegalo,
+      'horaUltimaEdicion': horaUltimaEdicion?.toIso8601String(),
     };
   }
 
   /// Reconstruye un [Pedido] a partir de un mapa proveniente de Supabase.
   ///
-  /// Los pedidos guardados antes de existir el precio especial no traen esa
-  /// clave y se cargan con `precioEspecial == null`.
+  /// Los pedidos guardados antes de existir los campos opcionales
+  /// (`precioEspecial`, `motivoRegalo`, `horaUltimaEdicion`) no traen esas
+  /// claves y se cargan con valor `null`.
   factory Pedido.fromMap(Map<String, dynamic> map) {
     return Pedido(
       id: map['id'] ?? '',
@@ -219,6 +233,9 @@ class Pedido {
       cancelado: map['cancelado'] ?? false,
       precioEspecial: (map['precioEspecial'] as num?)?.toDouble(),
       motivoRegalo: map['motivoRegalo'] as String?,
+      horaUltimaEdicion: map['horaUltimaEdicion'] != null
+          ? DateTime.parse(map['horaUltimaEdicion'])
+          : null,
     );
   }
 }

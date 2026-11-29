@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../controllers/pos_controller.dart';
 import '../../models/pedido.dart';
+import '../stepper_cantidad.dart';
 
 /// Abre el editor de un pedido **que aún no se ha entregado ni cobrado**.
 ///
@@ -87,30 +88,6 @@ class _DialogoEditarPedidoState extends State<_DialogoEditarPedido> {
     if (error != null) messenger.showSnackBar(SnackBar(content: Text(error)));
   }
 
-  Widget _contador(String etiqueta, int valor, ValueChanged<int> cambio) {
-    return Row(
-      children: [
-        Expanded(child: Text(etiqueta, style: const TextStyle(fontSize: 16))),
-        IconButton.filledTonal(
-          onPressed: valor > 0 ? () => cambio(valor - 1) : null,
-          icon: const Icon(Icons.remove),
-        ),
-        SizedBox(
-          width: 40,
-          child: Text(
-            '$valor',
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
-          ),
-        ),
-        IconButton.filledTonal(
-          onPressed: () => cambio(valor + 1),
-          icon: const Icon(Icons.add),
-        ),
-      ],
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
@@ -141,8 +118,17 @@ class _DialogoEditarPedidoState extends State<_DialogoEditarPedido> {
               onSelectionChanged: (s) => setState(() => _tarifa = s.first),
             ),
             const SizedBox(height: 8),
-            _contador('Puerco', _puerco, (v) => setState(() => _puerco = v)),
-            _contador('Elote', _elote, (v) => setState(() => _elote = v)),
+            StepperCantidad(
+              etiqueta: 'Puerco',
+              valor: _puerco,
+              onChanged: (v) => setState(() => _puerco = v),
+            ),
+            const SizedBox(height: 8),
+            StepperCantidad(
+              etiqueta: 'Elote',
+              valor: _elote,
+              onChanged: (v) => setState(() => _elote = v),
+            ),
             const SizedBox(height: 8),
             SegmentedButton<bool>(
               segments: const [

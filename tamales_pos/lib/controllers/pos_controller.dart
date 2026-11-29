@@ -126,6 +126,40 @@ class PosController extends ChangeNotifier {
     return ids;
   }
 
+  /// Indica si [a] y [b] caen el mismo día calendario.
+  static bool _mismoDia(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month && a.day == b.day;
+
+  /// Pedidos **programados para hoy** que aún no se entregan, en orden de hora
+  /// de entrega. Son los que reservan tamales de Listos.
+  List<Pedido> get programadosPendientesHoy {
+    final hoy = DateTime.now();
+    return _pedidos
+        .where(
+          (p) =>
+              !p.cancelado &&
+              !p.entregado &&
+              !p.esDevolucion &&
+              !p.semanaCerrada &&
+              p.horaEntrega != null &&
+              _mismoDia(p.horaEntrega!, hoy),
+        )
+        .toList()
+      ..sort((a, b) => a.horaEntrega!.compareTo(b.horaEntrega!));
+  }
+
+  /// Piezas de cada sabor reservadas en Listos por los pedidos programados de
+  /// hoy que aún no se entregan.
+  ({int puerco, int elote}) get reservadoParaHoy {
+    var puerco = 0;
+    var elote = 0;
+    for (final p in programadosPendientesHoy) {
+      puerco += p.cantidadPuerco;
+      elote += p.cantidadElote;
+    }
+    return (puerco: puerco, elote: elote);
+  }
+
   // --- Gestión de precios e inventario ---
 
   /// Actualiza las tarifas vigentes del negocio y las guarda en Supabase.
@@ -415,6 +449,7 @@ class PosController extends ChangeNotifier {
       horaEntrega: horaEntrega,
       limpiarHoraEntrega: horaEntrega == null,
       limpiarPrecioEspecial: cambioPiezas || cambioTarifa,
+      horaUltimaEdicion: DateTime.now(),
     );
 
     _pedidos[index] = editado;
@@ -453,6 +488,7 @@ class PosController extends ChangeNotifier {
     final actualizado = actual.copyWith(
       precioEspecial: fijo,
       limpiarPrecioEspecial: fijo == null,
+      horaUltimaEdicion: DateTime.now(),
     );
     _pedidos[index] = actualizado;
     notifyListeners();
