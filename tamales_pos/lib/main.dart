@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'controllers/pos_controller.dart';
+import 'services/notificaciones_service.dart';
 import 'models/configuracion_precios.dart';
 import 'screens/operacion_screen.dart';
 import 'screens/resumen_screen.dart';
@@ -26,10 +27,7 @@ Future<void> main() async {
 
   assert(_supabaseUrl.isNotEmpty, 'Falta --dart-define-from-file=env/dev.json');
 
-  await Supabase.initialize(
-    url: _supabaseUrl,
-    publishableKey: _supabaseKey,
-  );
+  await Supabase.initialize(url: _supabaseUrl, publishableKey: _supabaseKey);
 
   runApp(const Raiz());
 }
@@ -251,9 +249,13 @@ class _ShellState extends State<Shell> {
           constraints: const BoxConstraints(maxWidth: 480),
           child: Scaffold(
             appBar: AppBar(
-              backgroundColor: esProduccion ? Colors.white : Colors.red.shade100,
+              backgroundColor: esProduccion
+                  ? Colors.white
+                  : Colors.red.shade100,
               surfaceTintColor: Colors.transparent,
-              title: Text(esProduccion ? _titulos[_i] : '${_titulos[_i]} · PRUEBAS'),
+              title: Text(
+                esProduccion ? _titulos[_i] : '${_titulos[_i]} · PRUEBAS',
+              ),
               actions: [
                 IconButton(
                   tooltip: 'Ajustes',
@@ -318,5 +320,28 @@ class _ShellState extends State<Shell> {
         ),
       ),
     );
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _pedirPermisoNotificaciones(),
+    );
+  }
+
+  /// Pide permiso para notificaciones (Android 13+) y avisa si fue rechazado.
+  Future<void> _pedirPermisoNotificaciones() async {
+    final concedido = await NotificacionesService.instance.pedirPermisos();
+    if (!concedido && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Activa las notificaciones de la app en los ajustes del teléfono '
+            'para recibir avisos de ollas y pedidos.',
+          ),
+        ),
+      );
+    }
   }
 }

@@ -72,6 +72,11 @@ class Pedido {
   /// nunca se editó. La creación se conserva aparte en [horaRegistro].
   final DateTime? horaUltimaEdicion;
 
+  /// `true` cuando el pedido se registró **ya entregado y con fecha pasada**
+  /// (por ejemplo, uno de ayer capturado hoy). Su entrega no mueve el
+  /// inventario actual, porque los tamales salieron de otra jornada.
+  final bool sinMovimientoInventario;
+
   /// Crea una instancia inmutable de [Pedido].
   const Pedido({
     required this.id,
@@ -92,6 +97,7 @@ class Pedido {
     this.precioEspecial,
     this.motivoRegalo,
     this.horaUltimaEdicion,
+    this.sinMovimientoInventario = false,
   });
 
   /// Suma total de piezas incluidas en el movimiento.
@@ -149,6 +155,7 @@ class Pedido {
     bool limpiarPrecioEspecial = false,
     String? motivoRegalo,
     DateTime? horaUltimaEdicion,
+    bool? sinMovimientoInventario,
   }) {
     return Pedido(
       id: id ?? this.id,
@@ -175,6 +182,8 @@ class Pedido {
           : (precioEspecial ?? this.precioEspecial),
       motivoRegalo: motivoRegalo ?? this.motivoRegalo,
       horaUltimaEdicion: horaUltimaEdicion ?? this.horaUltimaEdicion,
+      sinMovimientoInventario:
+          sinMovimientoInventario ?? this.sinMovimientoInventario,
     );
   }
 
@@ -199,6 +208,7 @@ class Pedido {
       'precioEspecial': precioEspecial,
       'motivoRegalo': motivoRegalo,
       'horaUltimaEdicion': horaUltimaEdicion?.toIso8601String(),
+      'sinMovimientoInventario': sinMovimientoInventario,
     };
   }
 
@@ -236,6 +246,7 @@ class Pedido {
       horaUltimaEdicion: map['horaUltimaEdicion'] != null
           ? DateTime.parse(map['horaUltimaEdicion'])
           : null,
+      sinMovimientoInventario: map['sinMovimientoInventario'] ?? false,
     );
   }
 }

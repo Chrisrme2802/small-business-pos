@@ -28,8 +28,16 @@ class TarjetaPedido extends StatelessWidget {
   /// Datos del pedido que se renderizará en la tarjeta.
   final Pedido pedido;
 
+  /// Si es `true` la tarjeta se ilumina en naranja (por ejemplo, para señalar
+  /// los pedidos que reservan tamales de Listos).
+  final bool resaltado;
+
   /// Crea una instancia de [TarjetaPedido].
-  const TarjetaPedido({super.key, required this.pedido});
+  const TarjetaPedido({
+    super.key,
+    required this.pedido,
+    this.resaltado = false,
+  });
 
   /// Color resaltador usado cuando los estados de entrega o pago están activos.
   static const Color _colorActivo = Color(0xFFD9F99D);
@@ -64,11 +72,21 @@ class TarjetaPedido extends StatelessWidget {
     }
   }
 
+  /// Hora simple (`14:20`) si [d] es de hoy; con día y mes (`22/11 14:20`) si
+  /// pertenece a otro día, para no confundir pedidos asignados a otra fecha.
+  String _hora(DateTime d) {
+    final hoy = DateTime.now();
+    final esHoy =
+        d.year == hoy.year && d.month == hoy.month && d.day == hoy.day;
+    return esHoy
+        ? DateFormat.Hm().format(d)
+        : DateFormat('dd/MM HH:mm').format(d);
+  }
+
   /// Etiqueta compacta del estado de entrega de un pedido pendiente:
   /// **Inmediato** (con su hora de registro), **Programado** (con su hora de
   /// entrega) o **Atrasado** si la hora programada ya pasó.
   Widget _etiquetaEntrega() {
-    final hora = DateFormat.Hm();
     final IconData icono;
     final Color fondo;
     final Color texto;
@@ -78,17 +96,17 @@ class TarjetaPedido extends StatelessWidget {
       icono = Icons.bolt;
       fondo = Colors.amber.shade50;
       texto = Colors.amber.shade900;
-      etiqueta = 'Inmediato · ${hora.format(pedido.horaRegistro)}';
+      etiqueta = 'Inmediato · ${_hora(pedido.horaRegistro)}';
     } else if (pedido.horaEntrega!.isBefore(DateTime.now())) {
       icono = Icons.warning_amber_rounded;
       fondo = Colors.red.shade50;
       texto = Colors.red.shade800;
-      etiqueta = 'Atrasado · ${hora.format(pedido.horaEntrega!)}';
+      etiqueta = 'Atrasado · ${_hora(pedido.horaEntrega!)}';
     } else {
       icono = Icons.schedule;
       fondo = Colors.indigo.shade50;
       texto = Colors.indigo.shade700;
-      etiqueta = 'Programado · ${hora.format(pedido.horaEntrega!)}';
+      etiqueta = 'Programado · ${_hora(pedido.horaEntrega!)}';
     }
 
     return Align(
@@ -143,12 +161,17 @@ class TarjetaPedido extends StatelessWidget {
       elevation: 0,
       color: pedido.cancelado
           ? Colors.grey.shade100
-          : (esRegalo ? _regaloFondo : null),
+          : (resaltado
+                ? Colors.orange.shade50
+                : (esRegalo ? _regaloFondo : null)),
       shape: RoundedRectangleBorder(
         side: BorderSide(
           color: pedido.cancelado
               ? Colors.red.shade200
-              : (esRegalo ? _regaloBorde : Colors.black26),
+              : (resaltado
+                    ? Colors.orange.shade600
+                    : (esRegalo ? _regaloBorde : Colors.black26)),
+          width: resaltado ? 2 : 1,
         ),
         borderRadius: BorderRadius.circular(8),
       ),
@@ -248,13 +271,13 @@ class TarjetaPedido extends StatelessWidget {
               else
                 Text(
                   pedido.horaEntrega == null
-                      ? 'Inmediato · ${DateFormat.Hm().format(pedido.horaRegistro)}'
-                      : 'Entrega ${DateFormat.Hm().format(pedido.horaEntrega!)}',
+                      ? 'Inmediato · ${_hora(pedido.horaRegistro)}'
+                      : 'Entrega ${_hora(pedido.horaEntrega!)}',
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               if (pedido.horaUltimaEdicion != null)
                 Text(
-                  'Editado ${DateFormat.Hm().format(pedido.horaUltimaEdicion!)}',
+                  'Editado ${_hora(pedido.horaUltimaEdicion!)}',
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               if (!pedido.cancelado) ...[

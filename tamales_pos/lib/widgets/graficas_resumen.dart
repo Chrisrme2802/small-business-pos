@@ -53,7 +53,7 @@ String _formatoCorto(double v, _Metrica m) {
 }
 
 String _hora12(int h) => '${h % 12 == 0 ? 12 : h % 12}';
-String _horaCorta(int h) => '${_hora12(h)}${h < 12 ? 'a' : 'p'}';
+String _horaCorta(int h) => '${_hora12(h)} ${h < 12 ? 'am' : 'pm'}';
 String _horaLarga(int h) => '${_hora12(h)}:00 ${h < 12 ? 'a. m.' : 'p. m.'}';
 
 /// Nombre del día de la semana (`1` lunes … `7` domingo).
@@ -88,26 +88,30 @@ Map<int, double> _porDia(List<Pedido> pedidos, _Metrica m) {
 double _maximo(Iterable<double> valores) =>
     valores.fold<double>(0, (a, b) => math.max(a, b));
 
-/// Separación "bonita" entre líneas de la cuadrícula (1, 2, 5 × 10ⁿ).
-double _paso(double maximo, _Metrica m) {
-  if (m != _Metrica.ventas) return math.max(1, (maximo / 4).ceilToDouble());
-  final raw = maximo / 4;
-  final mag = math.pow(10, (math.log(raw) / math.ln10).floor()).toDouble();
-  final n = raw / mag;
-  final f = n <= 1
-      ? 1
-      : n <= 2
-      ? 2
-      : n <= 5
-      ? 5
-      : 10;
-  return f * mag;
-}
-
-/// Altura máxima del eje, con un escalón de margen sobre la barra más alta.
-double _techo(double maximo, double paso) {
-  final t = (maximo / paso).ceil() * paso;
-  return t <= maximo ? t + paso : t;
+/// Escala vertical de una gráfica a partir de su valor máximo.
+///
+/// Busca el paso más pequeño de la serie 1, 2, 5, 10, 20, 50, 100, 200, 500…
+/// con el que el eje quede en **5 tramos o menos**; el techo es el primer
+/// múltiplo de ese paso que alcanza el máximo (la barra más alta llega al tope).
+/// Ejemplos: máximo 25 → paso 5, techo 25; máximo 10 → paso 2, techo 10;
+/// máximo 26 → paso 10, techo 30; máximo $450 → paso $100, techo $500.
+///
+/// Es la misma regla para la gráfica por día y la de horas pico, y funciona
+/// igual para pedidos, piezas y pesos.
+({double paso, double techo}) _escala(double maximo) {
+  const base = [1.0, 2.0, 5.0];
+  var magnitud = 1.0;
+  while (true) {
+    for (final b in base) {
+      final paso = b * magnitud;
+      // El pequeño margen evita que 25.0000000001 / 5 salte a 6 tramos.
+      final tramos = (maximo / paso - 1e-9).ceil();
+      if (tramos <= 5) {
+        return (paso: paso, techo: math.max(1, tramos) * paso);
+      }
+    }
+    magnitud *= 10;
+  }
 }
 
 FlGridData _cuadricula(double paso) => FlGridData(
@@ -231,49 +235,44 @@ class _SeccionGraficasState extends State<SeccionGraficas> {
           ),
         ),
 
-        if (_dia != null) ...[
-          const SizedBox(height: 16),
-          Container(
-            padding: const EdgeInsets.fromLTRB(12, 8, 4, 12),
-            decoration: BoxDecoration(
-              border: Border.all(color: _colorBase, width: 1.5),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        '${_nombreDia(_dia!)} · por hora',
-                        style: t.titleSmall,
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: 'Cerrar detalle del día',
-                      icon: const Icon(Icons.close, size: 20),
-                      onPressed: () => setState(() => _dia = null),
-                    ),
-                  ],
-                ),
-                _GraficaHoras(
-                  key: ValueKey('dia-$_dia'),
-                  pedidos: delDia,
-                  metrica: _metrica,
-                ),
-              ],
-            ),
-          ),
-        ],
-
         const SizedBox(height: 24),
-        Text('Horas pico · todos los días', style: t.titleSmall),
+        // Encabezado con altura fija de 36px para que no brinque al aparecer/desaparecer la X
+        SizedBox(
+          height: 36,
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  _dia == null
+                      ? 'Horas pico · todos los días'
+                      : '${_nombreDia(_dia!)} · por hora',
+                  style: t.titleSmall,
+                ),
+              ),
+              if (_dia != null)
+                IconButton(
+                  tooltip: 'Volver a todos los días',
+                  visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints.tightFor(
+                    width: 36,
+                    height: 36,
+                  ),
+                  icon: const Icon(Icons.close, size: 20),
+                  onPressed: () => setState(() => _dia = null),
+                ),
+            ],
+          ),
+        ),
         const SizedBox(height: 4),
-        _GraficaHoras(
-          key: const ValueKey('general'),
-          pedidos: validos,
-          metrica: _metrica,
+        // El AnimatedSwitcher se queda aquí animando solo el cambio de gráfica
+        AnimatedSwitcher(
+          duration: const Duration(milliseconds: 220),
+          child: _GraficaHoras(
+            key: ValueKey(_dia ?? 0),
+            pedidos: _dia == null ? validos : delDia,
+            metrica: _metrica,
+          ),
         ),
       ],
     );
@@ -304,8 +303,9 @@ class _GraficaDias extends StatelessWidget {
       return const Center(child: Text('Sin datos para graficar.'));
 
     const letras = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
-    final paso = _paso(maximo, metrica);
-    final maxY = _techo(maximo, paso);
+    final escala = _escala(maximo);
+    final paso = escala.paso;
+    final maxY = escala.techo;
 
     return BarChart(
       BarChartData(
@@ -406,9 +406,12 @@ class _GraficaHorasState extends State<_GraficaHoras> {
       if (fin - ini < 5 && fin < 23) fin++;
     }
     final cantidad = fin - ini + 1;
+    // Etiqueta cada 1, 2 o 3 barras para que no se encimen.
+    final cadaN = cantidad <= 8 ? 1 : (cantidad <= 16 ? 2 : 3);
 
-    final paso = _paso(maximo, m);
-    final maxY = _techo(maximo, paso);
+    final escala = _escala(maximo);
+    final paso = escala.paso;
+    final maxY = escala.techo;
     final pico = porHora.entries.firstWhere((e) => e.value == maximo).key;
 
     return Column(
@@ -438,8 +441,7 @@ class _GraficaHorasState extends State<_GraficaHoras> {
                   titlesData: _titulos(
                     paso: paso,
                     metrica: m,
-                    abajo: (h) =>
-                        (cantidad <= 12 || h.isEven) ? _horaCorta(h) : '',
+                    abajo: (h) => (h - ini) % cadaN == 0 ? _horaCorta(h) : '',
                   ),
                   barTouchData: BarTouchData(
                     enabled: true,

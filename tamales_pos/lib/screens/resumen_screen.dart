@@ -286,6 +286,8 @@ class _ResumenScreenState extends State<ResumenScreen> {
           ),
         ],
 
+        const SizedBox(height: 16),
+
         if (esSemanaActual)
           Align(
             alignment: Alignment.centerRight,

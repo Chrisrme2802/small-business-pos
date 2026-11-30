@@ -11,6 +11,10 @@ import '../services/supabase_service.dart';
 /// Coordina la interfaz reactiva con [SupabaseService] para persistir en la
 /// nube el inventario diario, el carrusel de ollas activas, los pedidos,
 /// las devoluciones de tiendas, cancelaciones y cortes semanales.
+///
+/// Los pedidos de semanas cerradas ([Pedido.semanaCerrada]) son de solo
+/// lectura: **este controlador** rechaza cualquier modificación, sin depender
+/// de que la interfaz oculte los botones.
 class PosController extends ChangeNotifier {
   final SupabaseService _db = SupabaseService();
 
@@ -20,6 +24,10 @@ class PosController extends ChangeNotifier {
 
   bool _estaCargando = true;
   String? _errorConexion;
+
+  /// Mensaje devuelto al intentar modificar un pedido de una semana cerrada.
+  static const String _msgSoloLectura =
+      'Este pedido es de una semana cerrada: solo se puede consultar.';
 
   /// Crea una instancia de [PosController] e inicia la sincronización inicial.
   PosController() {
@@ -271,6 +279,13 @@ class PosController extends ChangeNotifier {
 
   /// Registra un nuevo pedido congelando las tarifas vigentes del momento,
   /// lo persiste en Supabase y devuelve el [Pedido] creado.
+  ///
+  /// Si [gratis] es `true` el pedido es un regalo: precios en cero, marcado
+  /// como pagado (nunca queda por cobrar) y con su [motivoRegalo].
+  ///
+  /// Con [horaRegistro] el pedido se registra con esa fecha y hora (por
+  /// ejemplo, uno de ayer). Si además es [historico] y [entregado], se marca
+  /// entregado en esa fecha **sin** descontar de los Listos de hoy.
   Pedido agregarPedido({
     required String cliente,
     required TipoTarifa tarifa,
@@ -281,12 +296,16 @@ class PosController extends ChangeNotifier {
     bool pagado = false,
     bool gratis = false,
     String? motivoRegalo,
+    DateTime? horaRegistro,
+    bool historico = false,
   }) {
     final vigentes = _preciosVigentes(tarifa);
     final precioPuerco = gratis ? 0.0 : vigentes.puerco;
     final precioElote = gratis ? 0.0 : vigentes.elote;
 
     final ahora = DateTime.now();
+    // Un pedido histórico ya entregado no toca el inventario de hoy.
+    final sinInventario = historico && entregado;
     final nuevo = Pedido(
       id: ahora.microsecondsSinceEpoch.toString(),
       cliente: cliente.trim().isEmpty ? 'Mostrador' : cliente.trim(),
@@ -295,11 +314,14 @@ class PosController extends ChangeNotifier {
       cantidadElote: cantidadElote,
       precioPuercoAplicado: precioPuerco,
       precioEloteAplicado: precioElote,
-      horaRegistro: ahora,
+      horaRegistro: horaRegistro ?? ahora,
       horaEntrega: horaEntrega,
-      horaEntregadoReal: entregado ? ahora : null,
+      horaEntregadoReal: entregado
+          ? (historico ? (horaEntrega ?? horaRegistro ?? ahora) : ahora)
+          : null,
       entregado: entregado,
       pagado: gratis ? true : pagado,
+      sinMovimientoInventario: sinInventario,
       motivoRegalo: !gratis
           ? null
           : ((motivoRegalo?.trim().isNotEmpty ?? false)
@@ -323,17 +345,19 @@ class PosController extends ChangeNotifier {
   /// exacta en que ocurrió la entrega (`horaEntregadoReal`).
   ///
   /// Devuelve `null` si la operación fue exitosa, o un mensaje descriptivo si
-  /// falta inventario listo por sacar de la olla.
+  /// falta inventario listo por sacar de la olla o el pedido es de una semana
+  /// cerrada.
   String? alternarEntregado(String pedidoId) {
     final index = _pedidos.indexWhere((p) => p.id == pedidoId);
     if (index == -1) return null;
 
     final actual = _pedidos[index];
     if (actual.cancelado) return 'El pedido está cancelado.';
+    if (actual.semanaCerrada) return _msgSoloLectura;
 
     final nuevoEstado = !actual.entregado;
 
-    if (nuevoEstado) {
+    if (nuevoEstado && !actual.sinMovimientoInventario) {
       final faltanPuerco = actual.cantidadPuerco - _inventario.puercoCocidos;
       final faltanElote = actual.cantidadElote - _inventario.eloteCocidos;
 
@@ -360,14 +384,15 @@ class PosController extends ChangeNotifier {
   }
 
   /// Alterna el estado de pago de un pedido individual.
+  ///
+  /// No hace nada con pedidos cancelados, regalos (nunca se cobran) ni
+  /// pedidos de semanas cerradas.
   void alternarPagado(String pedidoId) {
     final index = _pedidos.indexWhere((p) => p.id == pedidoId);
     if (index == -1) return;
 
     final actual = _pedidos[index];
-    if (actual.cancelado) return;
-
-    if (actual.cancelado || actual.esGratis) return;
+    if (actual.cancelado || actual.esGratis || actual.semanaCerrada) return;
 
     final actualizado = actual.copyWith(pagado: !actual.pagado);
     _pedidos[index] = actualizado;
@@ -378,12 +403,14 @@ class PosController extends ChangeNotifier {
 
   /// Cancela un pedido conservándolo en el historial como `cancelado = true`
   /// y reingresando sus piezas a **Listos** si ya había sido marcado como entregado.
+  ///
+  /// No hace nada con pedidos ya cancelados o de semanas cerradas.
   void cancelarPedido(String pedidoId) {
     final index = _pedidos.indexWhere((p) => p.id == pedidoId);
     if (index == -1) return;
 
     final actual = _pedidos[index];
-    if (actual.cancelado) return;
+    if (actual.cancelado || actual.semanaCerrada) return;
 
     if (actual.entregado) {
       _ajustarInventarioPorEntrega(actual, entregando: false);
@@ -401,12 +428,14 @@ class PosController extends ChangeNotifier {
     _persistir(() => _db.guardarPedido(cancelado));
   }
 
-  /// Edita un pedido que aún no ha sido entregado ni cobrado.
+  /// Edita un pedido que aún no ha sido entregado ni cobrado y que pertenece a
+  /// la semana actual.
   ///
   /// Conserva los precios con que se creó el pedido; solo si cambia la tarifa se
   /// recalculan con las tarifas vigentes (los regalos conservan precio cero).
-  /// Si cambian las piezas o la tarifa se quita el precio especial. Como el
-  /// pedido todavía no se entrega, el inventario no se modifica.
+  /// Si cambian las piezas o la tarifa se quita el precio especial. Registra la
+  /// hora de edición en [Pedido.horaUltimaEdicion] sin tocar la de creación.
+  /// Como el pedido todavía no se entrega, el inventario no se modifica.
   ///
   /// Devuelve `null` si todo salió bien o un mensaje descriptivo si no se pudo.
   String? editarPedido(
@@ -421,6 +450,7 @@ class PosController extends ChangeNotifier {
     if (index == -1) return 'No se encontró el pedido.';
 
     final actual = _pedidos[index];
+    if (actual.semanaCerrada) return _msgSoloLectura;
     if (actual.cancelado || actual.esDevolucion) {
       return 'Este pedido no se puede editar.';
     }
@@ -460,8 +490,8 @@ class PosController extends ChangeNotifier {
 
   /// Fija, cambia o quita el precio especial (total acordado) de un pedido.
   ///
-  /// Se permite mientras el pedido no esté cobrado ni cancelado. Pasar
-  /// [nuevoTotal] en `null` quita el precio especial.
+  /// Se permite mientras el pedido sea de la semana actual y no esté cobrado
+  /// ni cancelado. Pasar [nuevoTotal] en `null` quita el precio especial.
   ///
   /// Devuelve `null` si todo salió bien o un mensaje descriptivo si no se pudo.
   String? fijarPrecioEspecial(String pedidoId, double? nuevoTotal) {
@@ -469,6 +499,7 @@ class PosController extends ChangeNotifier {
     if (index == -1) return 'No se encontró el pedido.';
 
     final actual = _pedidos[index];
+    if (actual.semanaCerrada) return _msgSoloLectura;
     if (actual.cancelado || actual.esDevolucion) {
       return 'Este pedido no admite precio especial.';
     }
@@ -513,7 +544,6 @@ class PosController extends ChangeNotifier {
     final ultimoPedido = pedidosCliente.isNotEmpty ? pedidosCliente.last : null;
 
     final tarifaAplicada = ultimoPedido?.tarifa ?? TipoTarifa.tienda;
-
     final vigentes = _preciosVigentes(tarifaAplicada);
     final precioPuerco = ultimoPedido?.precioPuercoAplicado ?? vigentes.puerco;
     final precioElote = ultimoPedido?.precioEloteAplicado ?? vigentes.elote;
@@ -555,6 +585,8 @@ class PosController extends ChangeNotifier {
 
   /// Descuenta o reintegra tamales cocidos listos al cambiar el estado de entrega.
   void _ajustarInventarioPorEntrega(Pedido pedido, {required bool entregando}) {
+    // Pedidos históricos ya entregados no mueven el inventario de hoy.
+    if (pedido.sinMovimientoInventario) return;
     if (entregando) {
       _inventario = _inventario.copyWith(
         puercoCocidos: (_inventario.puercoCocidos - pedido.cantidadPuerco)
@@ -609,7 +641,10 @@ class PosController extends ChangeNotifier {
     final ahora = DateTime.now();
     for (int i = 0; i < _pedidos.length; i++) {
       final actual = _pedidos[i];
-      if (actual.cliente == cliente && !actual.pagado && !actual.cancelado) {
+      if (actual.cliente == cliente &&
+          !actual.pagado &&
+          !actual.cancelado &&
+          !actual.semanaCerrada) {
         if (!actual.entregado && !actual.esDevolucion) {
           _ajustarInventarioPorEntrega(actual, entregando: true);
         }
@@ -626,13 +661,16 @@ class PosController extends ChangeNotifier {
     _persistir(() => _db.guardarVariosPedidos(modificados));
   }
 
-  /// Archiva los movimientos saldados o cancelados de la semana actual bajo
-  /// [etiquetaSemana], conservando abiertos los que aún tienen saldo pendiente.
+  /// Archiva bajo [etiquetaSemana] los movimientos de la semana actual que ya
+  /// están **cerrados por completo**: los cancelados y los que están cobrados
+  /// **y** entregados. Los pedidos con algo pendiente (por cobrar o por
+  /// entregar) siguen abiertos, porque una vez archivados son de solo lectura.
   void cerrarSemana(String etiquetaSemana) {
     final modificados = <Pedido>[];
     for (int i = 0; i < _pedidos.length; i++) {
       final p = _pedidos[i];
-      if (p.semanaId == 'actual' && (p.pagado || p.cancelado)) {
+      if (p.semanaId == 'actual' &&
+          (p.cancelado || (p.pagado && p.entregado))) {
         final archivado = p.copyWith(semanaId: etiquetaSemana);
         _pedidos[i] = archivado;
         modificados.add(archivado);
