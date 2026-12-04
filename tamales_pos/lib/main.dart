@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 
 import 'controllers/pos_controller.dart';
 import 'services/notificaciones_service.dart';
+import 'services/preferencias_tema.dart';
 import 'models/configuracion_precios.dart';
 import 'screens/operacion_screen.dart';
 import 'screens/resumen_screen.dart';
@@ -14,6 +15,8 @@ import 'screens/tomar_pedido_screen.dart';
 import 'screens/login_screen.dart';
 import 'theme/fogon_colores.dart';
 import 'theme/fogon_tema.dart';
+import 'widgets/switch_tema.dart';
+import 'widgets/pantalla_carga.dart';
 
 /// Variables de entorno
 const _supabaseUrl = String.fromEnvironment('SUPABASE_URL');
@@ -21,12 +24,29 @@ const _supabaseKey = String.fromEnvironment('SUPABASE_KEY');
 
 const esProduccion = String.fromEnvironment('ENTORNO') == 'prod';
 
+/// Variables de la app
+/// Controlador global del modo claro/oscuro de la aplicación.
+final ValueNotifier<ThemeMode> temaActual = ValueNotifier(ThemeMode.light);
+
+Future<void> alternarTema(bool oscuro) async {
+  final nuevoModo = oscuro ? ThemeMode.dark : ThemeMode.light;
+  temaActual.value = nuevoModo;
+  await PreferenciasTema.guardar(nuevoModo);
+}
+
+/// Variables de la app DEV
+/// Cambia a `true` temporalmente para diseñar LoginScreen sin cerrar sesión.
+const _forzarLoginDev = false;
+const _forzarCargaDev = false;
+
 /// Punto de entrada principal de la aplicación **Tamales POS**.
 /// Inicializa el formato regional en español de México (`es_MX`), conecta el
 /// cliente de Supabase e inyecta una instancia global de [PosController].
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await initializeDateFormatting('es_MX');
+
+  temaActual.value = await PreferenciasTema.cargar();
 
   assert(_supabaseUrl.isNotEmpty, 'Falta --dart-define-from-file=env/dev.json');
 
@@ -37,7 +57,7 @@ Future<void> main() async {
 
 /// Widget raíz que configura el tema Material 3 y alterna entre la pantalla
 /// de carga inicial y la interfaz principal del punto de venta.
-class TamalesApp extends StatelessWidget {
+class TamalesApp extends StatefulWidget {
   /// Maneja login
   final bool logueado;
 
@@ -45,21 +65,58 @@ class TamalesApp extends StatelessWidget {
   const TamalesApp({super.key, required this.logueado});
 
   @override
+  State<TamalesApp> createState() => _TamalesAppState();
+}
+
+class _TamalesAppState extends State<TamalesApp> {
+  /// Evita salir de `PantallaCarga` antes de que termine el "pop" final.
+  bool _animacionCargaLista = false;
+
+  @override
+  void didUpdateWidget(covariant TamalesApp oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.logueado) {
+      _animacionCargaLista = false;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Fogón',
-      debugShowCheckedModeBanner: false,
-      theme: FogonTema.claro(),
-      darkTheme: FogonTema.oscuro(),
-      themeMode: ThemeMode.light, // el modo oscuro se activa en el paso 8
-      home: !logueado
-          ? const LoginScreen()
-          : Consumer<PosController>(
-              builder: (context, controller, _) {
-                if (controller.estaCargando) return const _PantallaCarga();
-                return const Shell();
-              },
-            ),
+    return ValueListenableBuilder<ThemeMode>(
+      valueListenable: temaActual,
+      builder: (context, modo, _) {
+        return MaterialApp(
+          title: 'Fogón',
+          debugShowCheckedModeBanner: false,
+          theme: FogonTema.claro(),
+          darkTheme: FogonTema.oscuro(),
+          themeMode: modo,
+          home: !widget.logueado
+              ? const LoginScreen()
+              : Consumer<PosController>(
+                  builder: (context, controller, _) {
+                    final forzarDev = _forzarCargaDev && !esProduccion;
+                    final mostrarCarga =
+                        forzarDev ||
+                        controller.estaCargando ||
+                        !_animacionCargaLista;
+
+                    if (mostrarCarga) {
+                      return PantallaCarga(
+                        datosListos: !controller.estaCargando,
+                        modoDev: forzarDev,
+                        onTerminado: () {
+                          if (mounted && !_animacionCargaLista) {
+                            setState(() => _animacionCargaLista = true);
+                          }
+                        },
+                      );
+                    }
+                    return const Shell();
+                  },
+                ),
+        );
+      },
     );
   }
 }
@@ -72,55 +129,15 @@ class Raiz extends StatelessWidget {
     return StreamBuilder<AuthState>(
       stream: Supabase.instance.client.auth.onAuthStateChange,
       builder: (context, _) {
-        final logueado = Supabase.instance.client.auth.currentSession != null;
+        final logueado =
+            (!_forzarLoginDev || esProduccion) &&
+            Supabase.instance.client.auth.currentSession != null;
         if (!logueado) return const TamalesApp(logueado: false);
         return ChangeNotifierProvider(
           create: (_) => PosController(),
           child: const TamalesApp(logueado: true),
         );
       },
-    );
-  }
-}
-
-/// Pantalla de carga inicial mostrada mientras [PosController] descarga
-/// tarifas, inventario y pedidos desde Supabase.
-class _PantallaCarga extends StatelessWidget {
-  const _PantallaCarga();
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.colores;
-    final esOscuro = Theme.of(context).brightness == Brightness.dark;
-
-    return Scaffold(
-      backgroundColor: c.fondo,
-      body: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SvgPicture.asset(
-              esOscuro
-                  ? 'assets/brand/fogon_logo_oscuro.svg'
-                  : 'assets/brand/fogon_logo.svg',
-              height: 140,
-            ),
-            const SizedBox(height: 24),
-            Text(
-              'Sincronizando inventario y pedidos...',
-              style: Theme.of(context).textTheme.bodyMedium
-                  ?.copyWith(color: c.tintaSuave),
-            ),
-            const SizedBox(height: 20),
-            const SizedBox(
-              width: 180,
-              child: LinearProgressIndicator(
-                borderRadius: BorderRadius.all(Radius.circular(8)),
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }
@@ -158,7 +175,7 @@ class _ShellState extends State<Shell> {
     final guardar = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Ajustar tarifas'),
+        title: const Text('Ajustes'),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -170,6 +187,33 @@ class _ShellState extends State<Shell> {
               _campoPrecio(elotePubCtrl, 'Elote · Público (\$)'),
               const SizedBox(height: 10),
               _campoPrecio(eloteTndCtrl, 'Elote · Tienda (\$)'),
+              const SizedBox(height: 16),
+              ValueListenableBuilder<ThemeMode>(
+                valueListenable: temaActual,
+                builder: (_, modo, _) {
+                  final oscuro = modo == ThemeMode.dark;
+                  return Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Modo oscuro',
+                              style: TextStyle(fontWeight: FontWeight.w800),
+                            ),
+                            Text(
+                              oscuro ? 'Activado' : 'Desactivado',
+                              style: Theme.of(ctx).textTheme.bodySmall,
+                            ),
+                          ],
+                        ),
+                      ),
+                      SwitchTema(esOscuro: oscuro, onChanged: alternarTema),
+                    ],
+                  );
+                },
+              ),
             ],
           ),
         ),
@@ -258,7 +302,7 @@ class _ShellState extends State<Shell> {
                     esOscuro
                         ? 'assets/brand/fogon_wordmark_crema.svg'
                         : 'assets/brand/fogon_wordmark.svg',
-                    height: 26,
+                    height: 34,
                   ),
                   if (!esProduccion) ...[
                     const SizedBox(width: 6),

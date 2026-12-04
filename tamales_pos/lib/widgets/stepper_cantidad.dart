@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../theme/fogon_colores.dart';
 
-/// Control táctil con botones circulares (`IconButton.filledTonal`) y un
-/// número central tocable para escribir cualquier cantidad exacta a mano.
+/// Control táctil con botones circulares y un número central tocable para
+/// escribir cualquier cantidad exacta a mano.
 class StepperCantidad extends StatelessWidget {
   final String? etiqueta;
   final int valor;
@@ -37,23 +37,41 @@ class StepperCantidad extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colores;
+    final puedeRestar = valor > 0;
+    final puedeSumar = valor < maximo;
+
+    final estiloBoton = IconButton.styleFrom(
+      backgroundColor: c.completado,
+      foregroundColor: c.sobreFuerte,
+      disabledBackgroundColor: c.tinta.withValues(alpha: 0.08),
+      disabledForegroundColor: c.tinta.withValues(alpha: 0.30),
+    );
+
     final control = Row(
       mainAxisSize: etiqueta == null ? MainAxisSize.min : MainAxisSize.max,
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         if (mostrarBotonesDeCinco)
-          IconButton.filledTonal(
+          IconButton(
+            style: estiloBoton,
             visualDensity: VisualDensity.compact,
-            onPressed: valor > 0
+            onPressed: puedeRestar
                 ? () => onChanged((valor - 5).clamp(0, maximo))
                 : null,
-            icon: const Text(
+            icon: Text(
               '-5',
-              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
+              style: TextStyle(
+                fontWeight: FontWeight.w800,
+                fontSize: 12,
+                color: puedeRestar
+                    ? c.sobreFuerte
+                    : c.tinta.withValues(alpha: 0.30),
+              ),
             ),
           ),
-        IconButton.filledTonal(
-          onPressed: valor > 0
+        IconButton(
+          style: estiloBoton,
+          onPressed: puedeRestar
               ? () => onChanged((valor - 1).clamp(0, maximo))
               : null,
           icon: const Icon(Icons.remove),
@@ -80,21 +98,29 @@ class StepperCantidad extends StatelessWidget {
             ),
           ),
         ),
-        IconButton.filledTonal(
-          onPressed: valor < maximo
+        IconButton(
+          style: estiloBoton,
+          onPressed: puedeSumar
               ? () => onChanged((valor + 1).clamp(0, maximo))
               : null,
           icon: const Icon(Icons.add),
         ),
         if (mostrarBotonesDeCinco)
-          IconButton.filledTonal(
+          IconButton(
+            style: estiloBoton,
             visualDensity: VisualDensity.compact,
-            onPressed: valor < maximo
+            onPressed: puedeSumar
                 ? () => onChanged((valor + 5).clamp(0, maximo))
                 : null,
-            icon: const Text(
+            icon: Text(
               '+5',
-              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
+              style: TextStyle(
+                fontWeight: FontWeight.w800,
+                fontSize: 12,
+                color: puedeSumar
+                    ? c.sobreFuerte
+                    : c.tinta.withValues(alpha: 0.30),
+              ),
             ),
           ),
       ],

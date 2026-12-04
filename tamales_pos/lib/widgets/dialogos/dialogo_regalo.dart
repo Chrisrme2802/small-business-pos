@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../controllers/pos_controller.dart';
 import '../../models/pedido.dart';
+import '../icono_regalo.dart';
 import '../stepper_cantidad.dart';
 
 /// Abre el registro rápido de un **regalo**: solo piezas y motivo.
@@ -68,67 +69,80 @@ class _DialogoRegaloState extends State<_DialogoRegalo> {
     return AlertDialog(
       title: const Row(
         children: [
-          Icon(Icons.card_giftcard),
+          IconoRegalo(size: 22),
           SizedBox(width: 8),
           Text('Registrar regalo'),
         ],
       ),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            StepperCantidad(
-              etiqueta: 'Puerco',
-              valor: _puerco,
-              onChanged: (v) => setState(() => _puerco = v),
-            ),
-            const SizedBox(height: 8),
-            StepperCantidad(
-              etiqueta: 'Elote',
-              valor: _elote,
-              onChanged: (v) => setState(() => _elote = v),
-            ),
-            const SizedBox(height: 12),
-            const Text('Motivo', style: TextStyle(fontWeight: FontWeight.w700)),
-            const SizedBox(height: 6),
-            Wrap(
-              spacing: 8,
-              runSpacing: 4,
-              children: [
-                for (final m in _motivos)
-                  ChoiceChip(
-                    label: Text(m),
-                    selected: _motivo == m,
-                    onSelected: (_) => setState(() => _motivo = m),
-                  ),
-              ],
-            ),
-            if (_esPersonalizado) ...[
+      content: SizedBox(
+        width: 340,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              StepperCantidad(
+                etiqueta: 'Puerco',
+                valor: _puerco,
+                onChanged: (v) => setState(() => _puerco = v),
+              ),
               const SizedBox(height: 10),
+              StepperCantidad(
+                etiqueta: 'Elote',
+                valor: _elote,
+                onChanged: (v) => setState(() => _elote = v),
+              ),
+              const SizedBox(height: 14),
+              const Text(
+                'Motivo',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  for (final m in _motivos)
+                    ChoiceChip(
+                      label: Text(m),
+                      selected: _motivo == m,
+                      onSelected: (_) => setState(() => _motivo = m),
+                    ),
+                ],
+              ),
+              AnimatedSize(
+                duration: const Duration(milliseconds: 200),
+                curve: Curves.easeOutCubic,
+                alignment: Alignment.topCenter,
+                child: _esPersonalizado
+                    ? Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: TextField(
+                          controller: _personalizado,
+                          autofocus: true,
+                          textCapitalization: TextCapitalization.sentences,
+                          onChanged: (_) => setState(() {}),
+                          decoration: const InputDecoration(
+                            labelText: 'Especificar motivo',
+                            border: OutlineInputBorder(),
+                            isDense: true,
+                          ),
+                        ),
+                      )
+                    : const SizedBox.shrink(),
+              ),
+              const SizedBox(height: 12),
               TextField(
-                controller: _personalizado,
-                autofocus: true,
-                textCapitalization: TextCapitalization.sentences,
-                onChanged: (_) => setState(() {}),
+                controller: _nombre,
+                textCapitalization: TextCapitalization.words,
                 decoration: const InputDecoration(
-                  labelText: 'Motivo del regalo',
+                  labelText: 'Para quién (opcional)',
                   border: OutlineInputBorder(),
                   isDense: true,
                 ),
               ),
             ],
-            const SizedBox(height: 12),
-            TextField(
-              controller: _nombre,
-              textCapitalization: TextCapitalization.words,
-              decoration: const InputDecoration(
-                labelText: 'Para quién (opcional)',
-                border: OutlineInputBorder(),
-                isDense: true,
-              ),
-            ),
-          ],
+          ),
         ),
       ),
       actions: [

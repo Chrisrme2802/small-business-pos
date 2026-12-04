@@ -8,6 +8,7 @@ import '../theme/fogon_colores.dart';
 import 'dialogos/confirmar_con_espera.dart';
 import 'dialogos/dialogo_editar_pedido.dart';
 import 'dialogos/dialogo_precio_especial.dart';
+import 'icono_regalo.dart';
 import 'tarjeta_ticket.dart';
 
 /// Tarjeta resumen de un pedido individual dentro de las listas de operación,
@@ -152,11 +153,7 @@ class TarjetaPedido extends StatelessWidget {
                   if (esRegalo) ...[
                     Padding(
                       padding: const EdgeInsets.only(top: 2, right: 6),
-                      child: Icon(
-                        Icons.card_giftcard,
-                        size: 18,
-                        color: c.tinta,
-                      ),
+                      child: IconoRegalo(size: 18, color: c.tinta),
                     ),
                   ],
                   Expanded(

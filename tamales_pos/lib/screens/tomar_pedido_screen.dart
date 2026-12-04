@@ -9,6 +9,7 @@ import '../widgets/dialogos/dialogo_regalo.dart';
 import '../widgets/stepper_cantidad.dart';
 import '../widgets/tarjeta_ticket.dart';
 import '../widgets/titulo_marcador.dart';
+import '../widgets/icono_regalo.dart';
 
 /// Pantalla de captura rápida de pedidos y generación de ticket (Pestaña 2).
 class TomarPedidoScreen extends StatefulWidget {
@@ -22,10 +23,10 @@ class _TomarPedidoScreenState extends State<TomarPedidoScreen> {
   String _nombre = '';
   TipoTarifa _tarifa = TipoTarifa.publico;
 
-  bool _inmediato = true;
+  /// `null` = entrega inmediata; con valor = hora programada.
   TimeOfDay? _hora;
 
-  bool _otroDia = false;
+  /// `null` = hoy; con valor = fecha pasada asignada.
   DateTime? _fecha;
 
   bool _yaEntregado = false;
@@ -46,11 +47,12 @@ class _TomarPedidoScreenState extends State<TomarPedidoScreen> {
   int get _piezas => _cantPuerco + _cantElote;
 
   bool get _esDiaPasado =>
-      _otroDia && _fecha != null && !_mismoDia(_fecha!, DateTime.now());
+      _fecha != null && !_mismoDia(_fecha!, DateTime.now());
 
   static bool _mismoDia(DateTime a, DateTime b) =>
       a.year == b.year && a.month == b.month && a.day == b.day;
 
+  /// Abre el selector de hora directamente al tocar "Hora: Inmediato".
   Future<void> _elegirHora() async {
     final t = await showTimePicker(
       context: context,
@@ -59,41 +61,52 @@ class _TomarPedidoScreenState extends State<TomarPedidoScreen> {
     if (t != null) setState(() => _hora = t);
   }
 
+  /// Abre el selector de día directamente al tocar "Día: Hoy".
   Future<void> _elegirDia() async {
     final hoy = DateTime.now();
     final hoySinHora = DateTime(hoy.year, hoy.month, hoy.day);
     final d = await showDatePicker(
       context: context,
       helpText: 'Día del pedido',
-      initialDate: _fecha ?? hoySinHora.subtract(const Duration(days: 1)),
+      initialDate: _fecha ?? hoySinHora,
       firstDate: hoySinHora.subtract(const Duration(days: _diasAtras)),
       lastDate: hoySinHora,
     );
-    if (d != null) setState(() => _fecha = d);
+    if (d != null) {
+      setState(() {
+        if (_mismoDia(d, hoySinHora)) {
+          _fecha = null;
+          _yaEntregado = false;
+          _yaCobrado = false;
+        } else {
+          _fecha = d;
+        }
+      });
+    }
   }
 
-  String _textoDia(DateTime d) {
+  /// Texto corto del día para el botón compacto (`Hoy`, `Ayer` o `22 nov`).
+  String _etiquetaDia() {
+    if (_fecha == null) return 'Día: Hoy';
     final hoy = DateTime.now();
     final ayer = hoy.subtract(const Duration(days: 1));
-    final fecha = DateFormat("EEE d 'de' MMM", 'es_MX').format(d);
-    if (_mismoDia(d, hoy)) return 'Hoy · $fecha';
-    if (_mismoDia(d, ayer)) return 'Ayer · $fecha';
-    return fecha;
+    if (_mismoDia(_fecha!, hoy)) return 'Día: Hoy';
+    if (_mismoDia(_fecha!, ayer)) return 'Día: Ayer';
+    return 'Día: ${DateFormat('d MMM', 'es_MX').format(_fecha!)}';
   }
 
   void _confirmar() {
     final p = context.read<PosController>();
     final ahora = DateTime.now();
-    final usaHora = !_inmediato && _hora != null;
-    final dia = (_otroDia && _fecha != null) ? _fecha! : ahora;
-    final esOtroDia = _otroDia && _fecha != null && !_mismoDia(_fecha!, ahora);
+    final dia = _fecha ?? ahora;
+    final esOtroDia = _esDiaPasado;
 
     DateTime enDia(TimeOfDay t) =>
         DateTime(dia.year, dia.month, dia.day, t.hour, t.minute);
 
-    final entrega = usaHora ? enDia(_hora!) : null;
+    final entrega = _hora != null ? enDia(_hora!) : null;
     final registro = esOtroDia
-        ? enDia(usaHora ? _hora! : TimeOfDay.fromDateTime(ahora))
+        ? enDia(_hora ?? TimeOfDay.fromDateTime(ahora))
         : null;
 
     final pedido = p.agregarPedido(
@@ -116,9 +129,7 @@ class _TomarPedidoScreenState extends State<TomarPedidoScreen> {
     _cantPuerco = 0;
     _cantElote = 0;
     _tarifa = TipoTarifa.publico;
-    _inmediato = true;
     _hora = null;
-    _otroDia = false;
     _fecha = null;
     _yaEntregado = false;
     _yaCobrado = false;
@@ -154,25 +165,12 @@ class _TomarPedidoScreenState extends State<TomarPedidoScreen> {
     final totalEstimado =
         (_cantPuerco * precioPuerco) + (_cantElote * precioElote);
 
-    final puedeConfirmar =
-        _piezas > 0 &&
-        (_inmediato || _hora != null) &&
-        (!_otroDia || _fecha != null);
+    final puedeConfirmar = _piezas > 0;
 
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        TituloMarcador(
-          'Pedido',
-          trailing: IconButton.outlined(
-            tooltip: 'Registrar regalo',
-            visualDensity: VisualDensity.compact,
-            icon: const Icon(Icons.card_giftcard, size: 20),
-            onPressed: () => mostrarDialogoRegalo(context),
-          ),
-        ),
-        const SizedBox(height: 16),
-
+        // 1. Campo Nombre hasta arriba (según boceto)
         Autocomplete<String>(
           key: ValueKey(_formKey),
           optionsBuilder: (v) => p.clientesFrecuentes.where(
@@ -186,107 +184,170 @@ class _TomarPedidoScreenState extends State<TomarPedidoScreen> {
             decoration: const InputDecoration(
               labelText: 'Nombre (opcional, vacío = Mostrador)',
               border: OutlineInputBorder(),
+              isDense: true,
             ),
             onChanged: (v) => setState(() => _nombre = v),
           ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 14),
 
-        const Text('Tarifa', style: TextStyle(fontWeight: FontWeight.w700)),
-        const SizedBox(height: 6),
-        SegmentedButton<TipoTarifa>(
-          segments: const [
-            ButtonSegment(value: TipoTarifa.publico, label: Text('Público')),
-            ButtonSegment(value: TipoTarifa.tienda, label: Text('Tienda')),
-          ],
-          selected: {_tarifa},
-          onSelectionChanged: (s) => setState(() => _tarifa = s.first),
-        ),
-        const SizedBox(height: 16),
-
-        const Text('Hora', style: TextStyle(fontWeight: FontWeight.w700)),
-        const SizedBox(height: 6),
-        SegmentedButton<bool>(
-          segments: const [
-            ButtonSegment(value: true, label: Text('Inmediato')),
-            ButtonSegment(value: false, label: Text('Asignar hora')),
-          ],
-          selected: {_inmediato},
-          onSelectionChanged: (s) => setState(() => _inmediato = s.first),
-        ),
-        if (!_inmediato)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: OutlinedButton.icon(
-              onPressed: _elegirHora,
-              icon: const Icon(Icons.schedule),
-              label: Text(
-                _hora == null ? 'Elegir hora' : _hora!.format(context),
-              ),
-            ),
+        // 2. Título "Pedido" + tarjeta compacta de Tarifa / Regalo / Día / Hora
+        const TituloMarcador('Pedido'),
+        const SizedBox(height: 8),
+        Container(
+          decoration: BoxDecoration(
+            color: c.tarjeta,
+            border: Border.all(color: c.borde),
+            borderRadius: BorderRadius.circular(12),
           ),
-        const SizedBox(height: 16),
-
-        const Text('Día', style: TextStyle(fontWeight: FontWeight.w700)),
-        const SizedBox(height: 6),
-        SegmentedButton<bool>(
-          segments: const [
-            ButtonSegment(value: false, label: Text('Hoy')),
-            ButtonSegment(value: true, label: Text('Asignar día')),
-          ],
-          selected: {_otroDia},
-          onSelectionChanged: (s) => setState(() {
-            _otroDia = s.first;
-            if (!_otroDia) {
-              _fecha = null;
-              _yaEntregado = false;
-              _yaCobrado = false;
-            }
-          }),
-        ),
-        if (_otroDia)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: OutlinedButton.icon(
-              onPressed: _elegirDia,
-              icon: const Icon(Icons.calendar_month),
-              label: Text(_fecha == null ? 'Elegir día' : _textoDia(_fecha!)),
-            ),
-          ),
-        if (_esDiaPasado) ...[
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
+          child: Column(
             children: [
-              FilterChip(
-                avatar: const Icon(Icons.local_shipping_outlined, size: 18),
-                label: const Text('Ya entregado'),
-                selected: _yaEntregado,
-                showCheckmark: false,
-                selectedColor: c.completadoSuave,
-                onSelected: (v) => setState(() => _yaEntregado = v),
+              // Fila superior: Tarifa + [Público | Tienda] + Regalo
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
+                child: Row(
+                  children: [
+                    const Text(
+                      'Tarifa',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 15,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: SegmentedButton<TipoTarifa>(
+                        style: const ButtonStyle(
+                          visualDensity: VisualDensity.compact,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        segments: const [
+                          ButtonSegment(
+                            value: TipoTarifa.publico,
+                            label: Text('Público'),
+                          ),
+                          ButtonSegment(
+                            value: TipoTarifa.tienda,
+                            label: Text('Tienda'),
+                          ),
+                        ],
+                        selected: {_tarifa},
+                        onSelectionChanged: (s) =>
+                            setState(() => _tarifa = s.first),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    IconButton.outlined(
+                      tooltip: 'Registrar regalo',
+                      style: IconButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                      icon: const IconoRegalo(size: 20),
+                      onPressed: () => mostrarDialogoRegalo(context),
+                    ),
+                  ],
+                ),
               ),
-              FilterChip(
-                avatar: const Icon(Icons.payments_outlined, size: 18),
-                label: const Text('Ya cobrado'),
-                selected: _yaCobrado,
-                showCheckmark: false,
-                selectedColor: c.completadoSuave,
-                onSelected: (v) => setState(() => _yaCobrado = v),
+
+              Divider(height: 1, color: c.borde),
+
+              // Fila inferior: Día (izq) | Hora (der)
+              IntrinsicHeight(
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: _BotonParametro(
+                        c: c,
+                        icono: Icons.calendar_today_outlined,
+                        texto: _etiquetaDia(),
+                        activo: _fecha != null,
+                        onTap: _elegirDia,
+                        onLimpiar: _fecha != null
+                            ? () => setState(() {
+                                _fecha = null;
+                                _yaEntregado = false;
+                                _yaCobrado = false;
+                              })
+                            : null,
+                      ),
+                    ),
+                    VerticalDivider(width: 1, color: c.borde),
+                    Expanded(
+                      child: _BotonParametro(
+                        c: c,
+                        icono: Icons.access_time,
+                        texto: _hora == null
+                            ? 'Hora: Inmediato'
+                            : 'Hora: ${_hora!.format(context)}',
+                        activo: _hora != null,
+                        onTap: _elegirHora,
+                        onLimpiar: _hora != null
+                            ? () => setState(() => _hora = null)
+                            : null,
+                      ),
+                    ),
+                  ],
+                ),
               ),
+
+              // Opciones extra solo cuando se elige un día pasado
+              if (_esDiaPasado) ...[
+                Divider(height: 1, color: c.borde),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        children: [
+                          FilterChip(
+                            avatar: const Icon(
+                              Icons.local_shipping_outlined,
+                              size: 16,
+                            ),
+                            label: const Text('Ya entregado'),
+                            selected: _yaEntregado,
+                            showCheckmark: false,
+                            selectedColor: c.completadoSuave,
+                            visualDensity: VisualDensity.compact,
+                            onSelected: (v) => setState(() => _yaEntregado = v),
+                          ),
+                          FilterChip(
+                            avatar: const Icon(
+                              Icons.payments_outlined,
+                              size: 16,
+                            ),
+                            label: const Text('Ya cobrado'),
+                            selected: _yaCobrado,
+                            showCheckmark: false,
+                            selectedColor: c.completadoSuave,
+                            visualDensity: VisualDensity.compact,
+                            onSelected: (v) => setState(() => _yaCobrado = v),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Un pedido ya entregado no se descuenta de los Listos de hoy.',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ],
           ),
-          const SizedBox(height: 4),
-          Text(
-            'Márcalos si ese día ya se entregó o cobró. Un pedido ya entregado '
-            'no se descuenta de los Listos de hoy.',
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-        ],
+        ),
         const SizedBox(height: 16),
 
-        const Text('Productos', style: TextStyle(fontWeight: FontWeight.w700)),
-        const SizedBox(height: 6),
+        // 3. Productos
+        const TituloMarcador('Productos'),
+        const SizedBox(height: 8),
         _construirFilaProducto(
           c: c,
           nombre: 'Puerco',
@@ -304,8 +365,9 @@ class _TomarPedidoScreenState extends State<TomarPedidoScreen> {
         ),
         const SizedBox(height: 18),
 
+        // 4. Botón principal de confirmación
         FilledButton(
-          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(54)),
           onPressed: puedeConfirmar ? _confirmar : null,
           child: Text(
             'Confirmar pedido (${_moneda.format(totalEstimado)})',
@@ -328,7 +390,7 @@ class _TomarPedidoScreenState extends State<TomarPedidoScreen> {
       decoration: BoxDecoration(
         color: c.tarjeta,
         border: Border.all(color: c.borde),
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(12),
       ),
       child: Row(
         children: [
@@ -339,8 +401,8 @@ class _TomarPedidoScreenState extends State<TomarPedidoScreen> {
                 Text(
                   nombre,
                   style: const TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
                 Text(
@@ -352,6 +414,61 @@ class _TomarPedidoScreenState extends State<TomarPedidoScreen> {
           ),
           StepperCantidad(valor: cantidad, onChanged: onChanged),
         ],
+      ),
+    );
+  }
+}
+
+/// Celda interactiva para Día y Hora dentro de la tarjeta de configuración.
+class _BotonParametro extends StatelessWidget {
+  final FogonColores c;
+  final IconData icono;
+  final String texto;
+  final bool activo;
+  final VoidCallback onTap;
+  final VoidCallback? onLimpiar;
+
+  const _BotonParametro({
+    required this.c,
+    required this.icono,
+    required this.texto,
+    required this.activo,
+    required this.onTap,
+    this.onLimpiar,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: const BorderRadius.vertical(bottom: Radius.circular(12)),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icono, size: 16, color: activo ? c.completado : c.tinta),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                texto,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: activo ? FontWeight.w800 : FontWeight.w600,
+                  color: activo ? c.acento : c.tinta,
+                ),
+              ),
+            ),
+            if (onLimpiar != null) ...[
+              const SizedBox(width: 4),
+              GestureDetector(
+                onTap: onLimpiar,
+                child: Icon(Icons.close, size: 15, color: c.tintaSuave),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }

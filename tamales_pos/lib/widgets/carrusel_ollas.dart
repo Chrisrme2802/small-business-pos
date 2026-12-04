@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
+import 'package:intl/intl.dart' hide TextDirection;
 import 'package:provider/provider.dart';
 
 import '../controllers/pos_controller.dart';
@@ -11,10 +11,9 @@ import '../theme/fogon_colores.dart';
 import 'stepper_cantidad.dart';
 
 /// Carrusel deslizable de vaporeras activas con temporizador en tiempo real,
-/// animación personalizada de vapor con [CustomPaint] y diálogo para agregar
-/// nuevas tandas de cocción (`+ Poner olla`).
+/// animación personalizada de vapor con [CustomPaint] y estado vacío en recuadro
+/// único con olla durmiendo (`zZz`) y botón `+ Poner olla` integrado.
 class CarruselOllas extends StatefulWidget {
-  /// Crea una instancia de [CarruselOllas].
   const CarruselOllas({super.key});
 
   @override
@@ -41,7 +40,6 @@ class _CarruselOllasState extends State<CarruselOllas> {
     super.dispose();
   }
 
-  /// Texto con la hora en que terminó la cocción y cuántos minutos han pasado.
   String _textoTermino(DateTime horaFin) {
     final hace = DateTime.now().difference(horaFin).inMinutes;
     final hora = DateFormat.Hm().format(horaFin);
@@ -57,8 +55,6 @@ class _CarruselOllasState extends State<CarruselOllas> {
     return '$m:$s min';
   }
 
-  /// Abre el diálogo de cocción limitando los valores al máximo de tamales
-  /// congelados disponibles en inventario.
   Future<void> _ponerOlla() async {
     final inv = context.read<PosController>().inventario;
     final maxPuerco = inv.puercoCongelados;
@@ -68,7 +64,7 @@ class _CarruselOllasState extends State<CarruselOllas> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'No hay tamales congelados disponibles. Inicializa o edita el inventario primero.',
+            'No hay tamales congelados disponibles. Ajusta o inicializa el inventario primero.',
           ),
         ),
       );
@@ -192,112 +188,224 @@ class _CarruselOllasState extends State<CarruselOllas> {
     final hayCongelados =
         (p.inventario.puercoCongelados + p.inventario.eloteCongelados) > 0;
 
-    final indiceSeguro = ollas.isEmpty ? 0 : _actual.clamp(0, ollas.length - 1);
+    if (ollas.isEmpty) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+        decoration: BoxDecoration(
+          color: c.tarjeta,
+          border: Border.all(color: c.borde),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          children: [
+            CustomPaint(
+              size: const Size.square(52),
+              painter: _OllaDormidaPainter(
+                colorOlla: c.tintaSuave,
+                colorZzz: c.tintaSuave,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                'No hay ollas al fuego',
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 14,
+                  color: c.tintaSuave,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            FilledButton.icon(
+              style: FilledButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                minimumSize: const Size(0, 40),
+              ),
+              onPressed: hayCongelados ? _ponerOlla : null,
+              icon: const Icon(Icons.add, size: 18),
+              label: const Text('Poner olla'),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final indiceSeguro = _actual.clamp(0, ollas.length - 1);
 
     return Column(
       children: [
         SizedBox(
-          height: 155,
-          child: ollas.isEmpty
-              ? Center(
-                  child: Text(
-                    'No hay ollas al fuego. Pon una para empezar.',
-                    style: Theme.of(context).textTheme.bodyMedium,
+          height: 152,
+          child: PageView.builder(
+            controller: _page,
+            itemCount: ollas.length,
+            onPageChanged: (i) => setState(() => _actual = i),
+            itemBuilder: (_, i) {
+              final o = ollas[i];
+              final restante = o.tiempoRestante;
+              return Card(
+                margin: EdgeInsets.zero,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  side: BorderSide(
+                    color: o.estaLista ? c.completado : c.bordeFuerte,
+                    width: 1.5,
                   ),
-                )
-              : PageView.builder(
-                  controller: _page,
-                  itemCount: ollas.length,
-                  onPageChanged: (i) => setState(() => _actual = i),
-                  itemBuilder: (_, i) {
-                    final o = ollas[i];
-                    final restante = o.tiempoRestante;
-                    return Card(
-                      margin: const EdgeInsets.symmetric(horizontal: 4),
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(
-                        side: BorderSide(
-                          color: o.estaLista ? c.completado : c.bordeFuerte,
-                          width: 1.5,
-                        ),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Row(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  children: [
+                    const SizedBox(width: 16),
+                    _IconoOllaAnimado(estaLista: o.estaLista),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const SizedBox(width: 16),
-                          _IconoOllaAnimado(estaLista: o.estaLista),
-                          const SizedBox(width: 16),
-                          Expanded(
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  '${o.nombre} · ${o.cantidadPuerco}P / ${o.cantidadElote}E',
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .titleMedium,
+                          Text(
+                            '${o.nombre} · ${o.cantidadPuerco}P / ${o.cantidadElote}E',
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                          Text(
+                            _mmss(restante),
+                            style: Theme.of(context).textTheme.headlineMedium
+                                ?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                  color: o.estaLista ? c.completado : null,
                                 ),
-                                Text(
-                                  _mmss(restante),
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .headlineMedium
-                                      ?.copyWith(
-                                        fontWeight: FontWeight.w800,
-                                        color: o.estaLista
-                                            ? c.completado
-                                            : null,
-                                      ),
-                                ),
-                                if (o.estaLista)
-                                  Text(
-                                    _textoTermino(o.horaFin),
-                                    style: Theme.of(context).textTheme.bodySmall
-                                        ?.copyWith(color: c.completado),
-                                  ),
-                                Align(
-                                  alignment: Alignment.centerLeft,
-                                  child: TextButton(
-                                    onPressed: () => p.sacarOlla(o.id),
-                                    child: const Text('Sacar olla'),
-                                  ),
-                                ),
-                              ],
+                          ),
+                          if (o.estaLista)
+                            Text(
+                              _textoTermino(o.horaFin),
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(color: c.completado),
+                            ),
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: TextButton(
+                              style: TextButton.styleFrom(
+                                padding: EdgeInsets.zero,
+                                visualDensity: VisualDensity.compact,
+                              ),
+                              onPressed: () => p.sacarOlla(o.id),
+                              child: const Text('Sacar olla'),
                             ),
                           ),
                         ],
                       ),
-                    );
-                  },
+                    ),
+                  ],
                 ),
-        ),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            for (var i = 0; i < ollas.length; i++)
-              Container(
-                width: 8,
-                height: 8,
-                margin: const EdgeInsets.all(4),
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: i == indiceSeguro ? c.acento : c.borde,
-                ),
-              ),
-          ],
-        ),
-        Align(
-          alignment: Alignment.centerRight,
-          child: FilledButton.tonalIcon(
-            onPressed: hayCongelados ? _ponerOlla : null,
-            icon: const Icon(Icons.add),
-            label: Text(hayCongelados ? 'Poner olla' : 'Sin congelados'),
+              );
+            },
           ),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            if (ollas.length > 1)
+              Row(
+                children: [
+                  for (var i = 0; i < ollas.length; i++)
+                    Container(
+                      width: 8,
+                      height: 8,
+                      margin: const EdgeInsets.only(right: 6),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: i == indiceSeguro ? c.acento : c.bordeFuerte,
+                      ),
+                    ),
+                ],
+              ),
+            const Spacer(),
+            FilledButton.tonalIcon(
+              style: FilledButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                minimumSize: const Size(0, 38),
+              ),
+              onPressed: hayCongelados ? _ponerOlla : null,
+              icon: const Icon(Icons.add, size: 18),
+              label: Text(hayCongelados ? 'Poner olla' : 'Sin congelados'),
+            ),
+          ],
         ),
       ],
     );
   }
+}
+
+/// Olla en reposo con letras `zZz` encima para el estado vacío del fogón.
+class _OllaDormidaPainter extends CustomPainter {
+  final Color colorOlla;
+  final Color colorZzz;
+
+  const _OllaDormidaPainter({required this.colorOlla, required this.colorZzz});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.scale(size.width / 64, size.height / 64);
+
+    final relleno = Paint()..color = colorOlla;
+
+    // Cuerpo, tapa, perilla y asas
+    canvas.drawRRect(
+      RRect.fromLTRBAndCorners(
+        10,
+        34,
+        54,
+        58,
+        bottomLeft: const Radius.circular(9),
+        bottomRight: const Radius.circular(9),
+      ),
+      relleno,
+    );
+    canvas.drawRRect(
+      RRect.fromLTRBR(7, 30, 57, 35, const Radius.circular(2.5)),
+      relleno,
+    );
+    canvas.drawRRect(
+      RRect.fromLTRBR(29, 26, 35, 30, const Radius.circular(2)),
+      relleno,
+    );
+    canvas.drawRRect(
+      RRect.fromLTRBR(3, 40, 10, 44, const Radius.circular(2)),
+      relleno,
+    );
+    canvas.drawRRect(
+      RRect.fromLTRBR(54, 40, 61, 44, const Radius.circular(2)),
+      relleno,
+    );
+
+    // "zZz" flotando arriba a la derecha
+    final tp = TextPainter(
+      text: TextSpan(
+        text: 'zZz',
+        style: TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w900,
+          color: colorZzz,
+          letterSpacing: 0.5,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+
+    canvas.save();
+    canvas.translate(38, 12);
+    canvas.rotate(-0.2);
+    tp.paint(canvas, Offset.zero);
+    canvas.restore();
+
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _OllaDormidaPainter old) =>
+      old.colorOlla != colorOlla || old.colorZzz != colorZzz;
 }
 
 class _IconoOllaAnimado extends StatefulWidget {

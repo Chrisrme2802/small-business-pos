@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../controllers/pos_controller.dart';
@@ -87,7 +86,7 @@ class _OperacionScreenState extends State<OperacionScreen> {
     });
   }
 
-  /// Abre el modal único **Ajustar inventario**, que permite elegir entre
+  // Abre el modal único **Ajustar inventario**, que permite elegir entre
   /// editar existencias actuales o inicializar el día desde cero.
   Future<void> _abrirDialogoAjustarInventario() async {
     final c = context.colores;
@@ -105,74 +104,80 @@ class _OperacionScreenState extends State<OperacionScreen> {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setS) => AlertDialog(
           title: const Text('Ajustar inventario'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                SegmentedButton<bool>(
-                  segments: const [
-                    ButtonSegment(value: false, label: Text('Editar')),
-                    ButtonSegment(value: true, label: Text('Inicializar')),
-                  ],
-                  selected: {esInicializar},
-                  onSelectionChanged: (s) => setS(() {
-                    esInicializar = s.first;
-                    if (esInicializar) {
-                      pListo = 0;
-                      eListo = 0;
-                      pCong = 0;
-                      eCong = 0;
-                    } else {
-                      pListo = inv.puercoCocidos;
-                      eListo = inv.eloteCocidos;
-                      pCong = inv.puercoCongelados;
-                      eCong = inv.eloteCongelados;
-                    }
-                  }),
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  esInicializar
-                      ? 'Reinicia el conteo del día desde cero y carga los tamales iniciales.'
-                      : 'Corrige manualmente las existencias actuales sin reiniciar el día.',
-                  style: Theme.of(ctx).textTheme.bodySmall,
-                ),
-                const SizedBox(height: 14),
-                const Text(
-                  'Listos (cocidos)',
-                  style: TextStyle(fontWeight: FontWeight.w800),
-                ),
-                const SizedBox(height: 8),
-                StepperCantidad(
-                  etiqueta: 'Puerco',
-                  valor: pListo,
-                  onChanged: (v) => setS(() => pListo = v),
-                ),
-                const SizedBox(height: 8),
-                StepperCantidad(
-                  etiqueta: 'Elote',
-                  valor: eListo,
-                  onChanged: (v) => setS(() => eListo = v),
-                ),
-                const Divider(height: 24),
-                const Text(
-                  'Congelados',
-                  style: TextStyle(fontWeight: FontWeight.w800),
-                ),
-                const SizedBox(height: 8),
-                StepperCantidad(
-                  etiqueta: 'Puerco',
-                  valor: pCong,
-                  onChanged: (v) => setS(() => pCong = v),
-                ),
-                const SizedBox(height: 8),
-                StepperCantidad(
-                  etiqueta: 'Elote',
-                  valor: eCong,
-                  onChanged: (v) => setS(() => eCong = v),
-                ),
-              ],
+          content: SizedBox(
+            width: 340,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SegmentedButton<bool>(
+                    segments: const [
+                      ButtonSegment(value: false, label: Text('Editar')),
+                      ButtonSegment(value: true, label: Text('Inicializar')),
+                    ],
+                    selected: {esInicializar},
+                    onSelectionChanged: (s) => setS(() {
+                      esInicializar = s.first;
+                      if (esInicializar) {
+                        pListo = 0;
+                        eListo = 0;
+                        pCong = 0;
+                        eCong = 0;
+                      } else {
+                        pListo = inv.puercoCocidos;
+                        eListo = inv.eloteCocidos;
+                        pCong = inv.puercoCongelados;
+                        eCong = inv.eloteCongelados;
+                      }
+                    }),
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    height: 38,
+                    child: Text(
+                      esInicializar
+                          ? 'Reinicia el conteo del día desde cero y carga los tamales iniciales.'
+                          : 'Corrige manualmente las existencias actuales sin reiniciar el día.',
+                      style: Theme.of(ctx).textTheme.bodySmall,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  const Text(
+                    'Listos (cocidos)',
+                    style: TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 8),
+                  StepperCantidad(
+                    etiqueta: 'Puerco',
+                    valor: pListo,
+                    onChanged: (v) => setS(() => pListo = v),
+                  ),
+                  const SizedBox(height: 8),
+                  StepperCantidad(
+                    etiqueta: 'Elote',
+                    valor: eListo,
+                    onChanged: (v) => setS(() => eListo = v),
+                  ),
+                  const Divider(height: 24),
+                  const Text(
+                    'Congelados',
+                    style: TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 8),
+                  StepperCantidad(
+                    etiqueta: 'Puerco',
+                    valor: pCong,
+                    onChanged: (v) => setS(() => pCong = v),
+                  ),
+                  const SizedBox(height: 8),
+                  StepperCantidad(
+                    etiqueta: 'Elote',
+                    valor: eCong,
+                    onChanged: (v) => setS(() => eCong = v),
+                  ),
+                ],
+              ),
             ),
           ),
           actions: [
@@ -181,8 +186,16 @@ class _OperacionScreenState extends State<OperacionScreen> {
               child: const Text('Cancelar'),
             ),
             FilledButton(
+              style: esInicializar
+                  ? FilledButton.styleFrom(
+                      backgroundColor: c.alerta,
+                      foregroundColor: c.sobreFuerte,
+                    )
+                  : null,
               onPressed: () => Navigator.pop(ctx, true),
-              child: Text(esInicializar ? 'Continuar' : 'Guardar cambios'),
+              child: Text(
+                esInicializar ? 'Inicializar día' : 'Guardar cambios',
+              ),
             ),
           ],
         ),
@@ -260,24 +273,6 @@ class _OperacionScreenState extends State<OperacionScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          TituloMarcador(
-            'Fogón',
-            trailing: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-              decoration: BoxDecoration(
-                color: c.completadoSuave,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Text(
-                DateFormat('dd/MM/yy').format(DateTime.now()),
-                style: TextStyle(
-                  fontWeight: FontWeight.w700,
-                  color: c.completado,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
           const CarruselOllas(),
           const SizedBox(height: 18),
           TituloMarcador(

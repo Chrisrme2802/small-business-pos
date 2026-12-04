@@ -5,12 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../theme/fogon_colores.dart';
 
 /// Pantalla de acceso con correo y contraseña respaldada por **Supabase Auth**.
-///
-/// Al iniciar sesión con éxito, Supabase emite un evento de autenticación y
-/// la raíz de la app (`Raiz` en `main.dart`) cambia sola a la interfaz
-/// principal; esta pantalla no necesita navegar manualmente.
 class LoginScreen extends StatefulWidget {
-  /// Crea una instancia de [LoginScreen].
   const LoginScreen({super.key});
 
   @override
@@ -21,10 +16,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final _correo = TextEditingController();
   final _clave = TextEditingController();
 
-  /// `true` mientras se espera la respuesta del servidor.
   bool _cargando = false;
-
-  /// Mensaje de error mostrado bajo el formulario, si lo hay.
   String? _error;
 
   @override
@@ -34,7 +26,6 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  /// Intenta iniciar sesión con las credenciales capturadas.
   Future<void> _entrar() async {
     if (_cargando) return;
     setState(() {
@@ -65,68 +56,73 @@ class _LoginScreenState extends State<LoginScreen> {
       backgroundColor: c.fondo,
       body: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 480),
-          child: Padding(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: SingleChildScrollView(
             padding: const EdgeInsets.all(24),
-            child: Center(
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Center(
-                      child: SvgPicture.asset(
-                        esOscuro
-                            ? 'assets/brand/fogon_logo_oscuro.svg'
-                            : 'assets/brand/fogon_logo.svg',
-                        height: 150,
-                      ),
-                    ),
-                    const SizedBox(height: 32),
-                    TextField(
-                      controller: _correo,
-                      keyboardType: TextInputType.emailAddress,
-                      autofillHints: const [AutofillHints.email],
-                      decoration: const InputDecoration(
-                        labelText: 'Correo',
-                        border: OutlineInputBorder(),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: _clave,
-                      obscureText: true,
-                      autofillHints: const [AutofillHints.password],
-                      onSubmitted: (_) => _entrar(),
-                      decoration: const InputDecoration(
-                        labelText: 'Contraseña',
-                        border: OutlineInputBorder(),
-                      ),
-                    ),
-                    if (_error != null) ...[
-                      const SizedBox(height: 12),
-                      Text(_error!, style: TextStyle(color: c.alerta)),
-                    ],
-                    const SizedBox(height: 20),
-                    FilledButton(
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size.fromHeight(50),
-                      ),
-                      onPressed: _cargando ? null : _entrar,
-                      child: _cargando
-                          ? SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: c.sobreAcento,
-                              ),
-                            )
-                          : const Text('Entrar'),
-                    ),
-                  ],
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: SvgPicture.asset(
+                    esOscuro
+                        ? 'assets/brand/fogon_logo_oscuro.svg'
+                        : 'assets/brand/fogon_logo.svg',
+                    height: 195,
+                  ),
                 ),
-              ),
+                const SizedBox(height: 36),
+                TextField(
+                  controller: _correo,
+                  keyboardType: TextInputType.emailAddress,
+                  autofillHints: const [AutofillHints.email],
+                  decoration: const InputDecoration(
+                    labelText: 'Correo',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                TextField(
+                  controller: _clave,
+                  obscureText: true,
+                  autofillHints: const [AutofillHints.password],
+                  onSubmitted: (_) => _entrar(),
+                  decoration: const InputDecoration(
+                    labelText: 'Contraseña',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                if (_error != null) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    _error!,
+                    style: TextStyle(color: c.alerta, fontSize: 13),
+                  ),
+                ],
+                const SizedBox(height: 24),
+                FilledButton(
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(52),
+                  ),
+                  onPressed: _cargando ? null : _entrar,
+                  child: _cargando
+                      ? SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: c.sobreAcento,
+                          ),
+                        )
+                      : const Text(
+                          'Entrar',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 16,
+                          ),
+                        ),
+                ),
+              ],
             ),
           ),
         ),

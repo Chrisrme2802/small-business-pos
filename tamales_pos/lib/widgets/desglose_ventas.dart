@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../models/pedido.dart';
 import '../theme/fogon_colores.dart';
+import 'icono_regalo.dart';
 import 'titulo_marcador.dart';
 
 /// Desglose interactivo de las ventas de un periodo por **tarifa**.
@@ -268,12 +269,15 @@ class _CajaRegalos extends StatelessWidget {
         onTap: onTap,
         child: SizedBox(
           height: 56,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(Icons.card_giftcard, size: 20, color: fg),
-              Text('$cantidad', style: TextStyle(fontSize: 12, color: fg)),
-            ],
+          child: SizedBox(
+            height: 56,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                IconoRegalo(size: 20, color: fg),
+                Text('$cantidad', style: TextStyle(fontSize: 12, color: fg)),
+              ],
+            ),
           ),
         ),
       ),

@@ -24,27 +24,27 @@ class FogonPaleta {
   // --- Modo oscuro --------------------------------------------------------
 
   /// Fondo general de las pantallas (modo oscuro).
-  static const Color fondoOscuro = Color(0xFF2A2829);
+  static const Color fondoOscuro = Color(0xFF262423);
 
   /// Fondo de tarjetas, diálogos y hojas (modo oscuro).
-  static const Color tarjetaOscura = Color(0xFF31302F);
+  static const Color tarjetaOscura = Color(0xFF33302E);
 
   /// Texto y bordes (modo oscuro).
   static const Color tintaOscura = Color(0xFFE5E1DC);
 
-  // --- Colores con significado (cada uno con su variante clara) -----------
+  // --- Colores con significado (cada uno con su variante oscura) ----------
 
   /// Alerta: atrasado, por cobrar, cancelado, errores (terracota).
   static const Color alerta = Color(0xFFB24F36);
-  static const Color alertaClara = Color(0xFFD36642);
+  static const Color alertaOscura = Color(0xFFBE644C);
 
   /// Acento: lo principal y lo seleccionado (ámbar).
   static const Color acento = Color(0xFFDB9233);
-  static const Color acentoClaro = Color(0xFFE6A343);
+  static const Color acentoOscuro = Color(0xFFC88A3B);
 
   /// Completado: entregado, pagado, en caja, olla lista (verde).
   static const Color completado = Color(0xFF446F53);
-  static const Color completadoClaro = Color(0xFF568C69);
+  static const Color completadoOscuro = Color(0xFF4B7359);
 
   /// Verde muy suave para fondos. Solo se usa mientras se migran las
   /// pantallas viejas; el tema lo calcula solo ([FogonColores.completadoSuave]).
@@ -87,8 +87,8 @@ class FogonColores extends ThemeExtension<FogonColores> {
   /// Texto que va **encima** de un fondo de [acento] (siempre oscuro).
   Color get sobreAcento => FogonPaleta.tintaClara;
 
-  /// Texto que va encima de [alerta] o [completado] (siempre claro).
-  Color get sobreFuerte => Colors.white;
+  /// Texto que va encima de [alerta] o [completado] (crema cálido en ambos modos).
+  Color get sobreFuerte => FogonPaleta.tintaOscura;
 
   /// Texto secundario (subtítulos, ayudas).
   Color get tintaSuave => tinta.withValues(alpha: 0.64);
@@ -116,14 +116,14 @@ class FogonColores extends ThemeExtension<FogonColores> {
     completado: FogonPaleta.completado,
   );
 
-  /// Paleta del modo oscuro (usa las variantes claras para que se lean).
+  /// Paleta del modo oscuro (tonos desaturados y cálidos para descansar la vista).
   static const FogonColores oscuro = FogonColores(
     fondo: FogonPaleta.fondoOscuro,
     tarjeta: FogonPaleta.tarjetaOscura,
     tinta: FogonPaleta.tintaOscura,
-    alerta: FogonPaleta.alertaClara,
-    acento: FogonPaleta.acentoClaro,
-    completado: FogonPaleta.completadoClaro,
+    alerta: FogonPaleta.alertaOscura,
+    acento: FogonPaleta.acentoOscuro,
+    completado: FogonPaleta.completadoOscuro,
   );
 
   @override

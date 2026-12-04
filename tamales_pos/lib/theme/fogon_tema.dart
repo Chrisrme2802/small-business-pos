@@ -4,17 +4,19 @@ import 'fogon_colores.dart';
 
 /// Temas de **Fogón**: define cómo se ven por defecto botones, chips,
 /// tarjetas, diálogos y la barra de navegación.
-///
-/// Con esto cada pantalla deja de decidir sus colores y solo usa los widgets
-/// de Material; el aspecto cambia desde aquí.
 class FogonTema {
   FogonTema._();
 
-  /// Tema del modo claro.
   static ThemeData claro() => _construir(Brightness.light, FogonColores.claro);
 
-  /// Tema del modo oscuro.
   static ThemeData oscuro() => _construir(Brightness.dark, FogonColores.oscuro);
+
+  /// Controlador global del modo claro/oscuro de la aplicación.
+  final ValueNotifier<ThemeMode> temaActual = ValueNotifier(ThemeMode.light);
+
+  void alternarTema(bool oscuro) {
+    temaActual.value = oscuro ? ThemeMode.dark : ThemeMode.light;
+  }
 
   static ThemeData _construir(Brightness brillo, FogonColores c) {
     final esquema = ColorScheme(
@@ -37,7 +39,6 @@ class FogonTema {
       borderRadius: BorderRadius.circular(12),
     );
 
-    // Estilo de un estado seleccionado: fondo de tinta con texto del fondo.
     Color? seleccionado(Set<WidgetState> s, Color si, Color no) =>
         s.contains(WidgetState.selected) ? si : no;
 
@@ -108,18 +109,14 @@ class FogonTema {
         ),
       ),
 
+      // Chips seleccionados en verde suave con tinta oscura (alto contraste).
       chipTheme: ChipThemeData(
         backgroundColor: Colors.transparent,
-        selectedColor: c.tinta,
-        checkmarkColor: c.fondo,
+        selectedColor: c.completadoSuave,
+        checkmarkColor: c.tinta,
         side: BorderSide(color: c.bordeFuerte),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        labelStyle: WidgetStateTextStyle.resolveWith(
-          (s) => TextStyle(
-            fontWeight: FontWeight.w700,
-            color: s.contains(WidgetState.selected) ? c.fondo : c.tinta,
-          ),
-        ),
+        labelStyle: TextStyle(fontWeight: FontWeight.w700, color: c.tinta),
       ),
 
       navigationBarTheme: NavigationBarThemeData(
@@ -172,6 +169,39 @@ class FogonTema {
         collapsedIconColor: c.tinta,
         textColor: c.tinta,
         collapsedTextColor: c.tinta,
+      ),
+      timePickerTheme: TimePickerThemeData(
+        backgroundColor: c.tarjeta,
+        dialBackgroundColor: c.fondo,
+        dialHandColor: c.completado,
+        dialTextColor: WidgetStateColor.resolveWith(
+          (s) => s.contains(WidgetState.selected) ? c.sobreFuerte : c.tinta,
+        ),
+        hourMinuteColor: WidgetStateColor.resolveWith(
+          (s) => s.contains(WidgetState.selected) ? c.completadoSuave : c.fondo,
+        ),
+        hourMinuteTextColor: WidgetStateColor.resolveWith(
+          (s) => s.contains(WidgetState.selected) ? c.completado : c.tinta,
+        ),
+        dayPeriodColor: WidgetStateColor.resolveWith(
+          (s) => s.contains(WidgetState.selected) ? c.completado : c.fondo,
+        ),
+        dayPeriodTextColor: WidgetStateColor.resolveWith(
+          (s) => s.contains(WidgetState.selected) ? c.sobreFuerte : c.tinta,
+        ),
+        dayPeriodBorderSide: BorderSide(color: c.bordeFuerte),
+      ),
+      datePickerTheme: DatePickerThemeData(
+        backgroundColor: c.tarjeta,
+        surfaceTintColor: Colors.transparent,
+        todayBorder: BorderSide(color: c.completado),
+        todayForegroundColor: WidgetStatePropertyAll(c.completado),
+        dayBackgroundColor: WidgetStateProperty.resolveWith(
+          (s) => s.contains(WidgetState.selected) ? c.completado : null,
+        ),
+        dayForegroundColor: WidgetStateProperty.resolveWith(
+          (s) => s.contains(WidgetState.selected) ? c.sobreFuerte : null,
+        ),
       ),
     );
   }
