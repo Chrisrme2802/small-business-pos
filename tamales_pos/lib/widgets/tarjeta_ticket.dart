@@ -7,10 +7,9 @@ import 'package:intl/intl.dart';
 
 import '../models/pedido.dart';
 import '../services/compartir_service.dart';
+import '../theme/fogon_colores.dart';
 import 'titulo_marcador.dart';
 
-/// Abre un diálogo modal centrando el recibo digital [TarjetaTicket] de [pedido]
-/// junto con sus opciones para compartir el ticket formal o cerrar.
 Future<void> mostrarTicket(BuildContext context, Pedido pedido) {
   return showDialog(
     context: context,
@@ -37,20 +36,9 @@ Future<void> mostrarTicket(BuildContext context, Pedido pedido) {
   );
 }
 
-/// Comprobante visual de un pedido dentro de la interfaz de la aplicación.
-///
-/// Conserva la estética cálida de la app para consulta rápida y genera aparte
-/// un **ticket formal tipo nota de venta térmica** en PNG de alta resolución
-/// al pulsar **Compartir ticket**.
-///
-/// Además del desglose normal, el ticket indica cuando el pedido es un
-/// **regalo** (con su motivo), cuando tiene un **precio especial** (subtotal,
-/// diferencia y total) y cuando fue **editado** después de su creación.
 class TarjetaTicket extends StatefulWidget {
-  /// Pedido cuyos detalles se renderizan en el comprobante.
   final Pedido pedido;
 
-  /// Crea una instancia de [TarjetaTicket].
   const TarjetaTicket({super.key, required this.pedido});
 
   @override
@@ -58,59 +46,45 @@ class TarjetaTicket extends StatefulWidget {
 }
 
 class _TarjetaTicketState extends State<TarjetaTicket> {
-  /// Llave del botón compartir para anclar la hoja de compartir (iPad).
   final GlobalKey _botonCompartirKey = GlobalKey();
-
-  /// Evita pulsaciones múltiples mientras se renderiza y comparte el ticket PNG.
   bool _compartiendo = false;
 
-  /// Ancho en píxeles del ticket formal exportado.
   static const double _anchoTicket = 580;
 
-  /// Formateador de moneda en pesos mexicanos (`$0.00`).
   static final NumberFormat _moneda = NumberFormat.currency(
     locale: 'es_MX',
     symbol: '\$',
   );
 
-  /// Formato de fecha y hora usado en el ticket formal.
   static final DateFormat _fechaHora = DateFormat('dd/MM/yyyy  HH:mm');
 
-  /// Devuelve un folio corto y legible a partir de [Pedido.id].
   String get _folioLegible {
     final limpio = widget.pedido.id.trim();
     if (limpio.length <= 8) return '#$limpio';
     return '#${limpio.substring(limpio.length - 8)}';
   }
 
-  /// `true` si el pedido es un regalo vigente.
   bool get _esRegalo =>
       widget.pedido.esGratis &&
       !widget.pedido.cancelado &&
       !widget.pedido.esDevolucion;
 
-  /// `true` si el pedido tiene un precio especial vigente.
   bool get _conPrecioEspecial =>
       widget.pedido.tienePrecioEspecial && !widget.pedido.cancelado;
 
-  /// Diferencia entre el precio especial y el total calculado, con signo
-  /// (por ejemplo `-$30.00`).
   String get _diferenciaPrecioEspecial {
     final d = widget.pedido.precioEspecial! - widget.pedido.totalCalculado;
     return '${d < 0 ? '-' : '+'}${_moneda.format(d.abs())}';
   }
 
-  /// Etiqueta de la diferencia: descuento si baja el total, ajuste si lo sube.
   String get _etiquetaPrecioEspecial =>
       widget.pedido.precioEspecial! < widget.pedido.totalCalculado
       ? 'Descuento (precio especial)'
       : 'Ajuste (precio especial)';
 
-  /// Revisa si es gratis y, si no, devuelve el valor formateado en pesos.
   String _importe(double valor) =>
       widget.pedido.esGratis ? 'GRATIS' : _moneda.format(valor);
 
-  /// Texto del estatus del pedido para el ticket y el portapapeles.
   String get _textoEstatus {
     final p = widget.pedido;
     if (p.cancelado) return 'CANCELADO';
@@ -118,11 +92,6 @@ class _TarjetaTicketState extends State<TarjetaTicket> {
     return p.pagado ? 'PAGADO' : 'PENDIENTE DE PAGO';
   }
 
-  /// Dibuja el ticket formal sobre [canvas] y devuelve la coordenada `y` final.
-  ///
-  /// Si [altoFondo] es mayor que cero, pinta primero el fondo blanco y el
-  /// borde con esa altura. Se llama dos veces: una con `0` para medir el alto
-  /// real del contenido y otra para dibujar con fondo y borde exactos.
   double _renderizarTicketFormal(Canvas canvas, double altoFondo) {
     final p = widget.pedido;
     const double ancho = _anchoTicket;
@@ -231,14 +200,13 @@ class _TarjetaTicketState extends State<TarjetaTicket> {
     final tarifaTexto = p.tarifa == TipoTarifa.tienda ? 'TIENDA' : 'PÚBLICO';
 
     final colorEstatus = p.cancelado
-        ? const Color(0xFFB91C1C)
+        ? FogonPaleta.alerta
         : (p.esGratis
-              ? const Color(0xFF5E35B1)
-              : (p.pagado ? const Color(0xFF15803D) : const Color(0xFFB45309)));
+              ? FogonPaleta.tintaClara
+              : (p.pagado ? FogonPaleta.completado : FogonPaleta.alerta));
 
-    // 1. Encabezado comercial
     dibujarCentrado(
-      'TAMALES',
+      'FOGÓN',
       size: 32,
       weight: FontWeight.w800,
       espacioDespues: 4,
@@ -253,7 +221,6 @@ class _TarjetaTicketState extends State<TarjetaTicket> {
 
     dibujarSeparador(caracter: '=');
 
-    // 2. Datos del comprobante
     dibujarFila('FOLIO:', _folioLegible, weight: FontWeight.w700);
     dibujarFila('FECHA:', _fechaHora.format(p.horaRegistro));
     if (p.horaUltimaEdicion != null) {
@@ -274,7 +241,6 @@ class _TarjetaTicketState extends State<TarjetaTicket> {
 
     dibujarSeparador();
 
-    // 3. Encabezado de tabla de conceptos
     dibujarFila(
       'CANT  CONCEPTO',
       'IMPORTE',
@@ -284,7 +250,6 @@ class _TarjetaTicketState extends State<TarjetaTicket> {
       espacioDespues: 10,
     );
 
-    // 4. Renglones de productos
     if (p.cantidadPuerco > 0) {
       dibujarFila(
         '${p.cantidadPuerco.toString().padLeft(2)} × Tamal de puerco',
@@ -321,7 +286,6 @@ class _TarjetaTicketState extends State<TarjetaTicket> {
 
     dibujarSeparador(caracter: '=');
 
-    // 5. Totales
     dibujarFila(
       'PIEZAS TOTALES:',
       '${p.totalPiezas} pzas',
@@ -341,7 +305,7 @@ class _TarjetaTicketState extends State<TarjetaTicket> {
         _diferenciaPrecioEspecial,
         size: 19,
         weight: FontWeight.w700,
-        color: const Color(0xFFB45309),
+        color: FogonPaleta.acento,
         espacioDespues: 6,
       );
       dibujarCentrado(
@@ -361,7 +325,6 @@ class _TarjetaTicketState extends State<TarjetaTicket> {
 
     dibujarSeparador();
 
-    // 6. Pie del ticket
     dibujarCentrado(
       '¡GRACIAS POR SU PREFERENCIA!',
       size: 18,
@@ -378,10 +341,6 @@ class _TarjetaTicketState extends State<TarjetaTicket> {
     return y;
   }
 
-  /// Genera en memoria el ticket formal como bytes PNG.
-  ///
-  /// Dibuja en dos pasadas: la primera mide el alto real del contenido y la
-  /// segunda lo pinta con fondo y borde de esa altura exacta.
   Future<Uint8List> _generarImagenTicketFormal() async {
     final medidor = ui.PictureRecorder();
     final alto = _renderizarTicketFormal(Canvas(medidor), 0) + 28;
@@ -395,18 +354,14 @@ class _TarjetaTicketState extends State<TarjetaTicket> {
     return byteData!.buffer.asUint8List();
   }
 
-  /// Genera el ticket formal en PNG y lo comparte según la plataforma: hoja
-  /// nativa en móvil, descarga o compartir del navegador en web y guardado en
-  /// Descargas en escritorio (ver `compartirPng`).
   Future<void> _compartirTicketFormal() async {
     if (_compartiendo) return;
     setState(() => _compartiendo = true);
 
     try {
       final png = await _generarImagenTicketFormal();
-      final nombre = 'Ticket_Tamales_${_folioLegible.replaceAll('#', '')}.png';
+      final nombre = 'Ticket_Fogon_${_folioLegible.replaceAll('#', '')}.png';
 
-      // Ancla de la hoja de compartir (necesaria en iPad).
       final caja =
           _botonCompartirKey.currentContext?.findRenderObject() as RenderBox?;
       final origen = caja == null
@@ -416,7 +371,7 @@ class _TarjetaTicketState extends State<TarjetaTicket> {
       final mensaje = await compartirPng(
         bytes: png,
         nombreArchivo: nombre,
-        titulo: 'Ticket Tamales',
+        titulo: 'Ticket Fogón',
         origen: origen,
       );
       if (mensaje != null && mounted) {
@@ -434,11 +389,10 @@ class _TarjetaTicketState extends State<TarjetaTicket> {
     }
   }
 
-  /// Copia un resumen estructurado en texto plano al portapapeles.
   Future<void> _copiarTexto() async {
     final p = widget.pedido;
     final lineas = <String>[
-      'TAMALES · Nota de Venta $_folioLegible',
+      'FOGÓN · Nota de Venta $_folioLegible',
       'Cliente: ${p.cliente}',
       'Tarifa: ${p.tarifa == TipoTarifa.tienda ? 'Tienda' : 'Público'}',
       'Fecha: ${DateFormat('dd/MM/yyyy HH:mm').format(p.horaRegistro)}',
@@ -470,6 +424,7 @@ class _TarjetaTicketState extends State<TarjetaTicket> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colores;
     final pedido = widget.pedido;
     final subtotalPuerco = pedido.cantidadPuerco * pedido.precioPuercoAplicado;
     final subtotalElote = pedido.cantidadElote * pedido.precioEloteAplicado;
@@ -478,12 +433,11 @@ class _TarjetaTicketState extends State<TarjetaTicket> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Vista cálida dentro de la app
         Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: const Color(0xFFFFFBEF),
-            border: Border.all(color: Colors.black54),
+            color: c.tarjeta,
+            border: Border.all(color: c.bordeFuerte),
             borderRadius: BorderRadius.circular(10),
           ),
           child: Column(
@@ -492,14 +446,14 @@ class _TarjetaTicketState extends State<TarjetaTicket> {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  const Expanded(child: TituloMarcador('Tamales')),
+                  const Expanded(child: TituloMarcador('Nota de venta')),
                   Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 8,
                       vertical: 3,
                     ),
                     decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.06),
+                      color: c.tinta.withValues(alpha: 0.08),
                       borderRadius: BorderRadius.circular(6),
                     ),
                     child: Text(
@@ -530,46 +484,48 @@ class _TarjetaTicketState extends State<TarjetaTicket> {
                   if (pedido.cancelado)
                     _construirEtiquetaEstado(
                       texto: 'CANCELADO',
-                      fondo: Colors.red.shade100,
-                      colorTexto: Colors.red.shade900,
+                      fondo: c.alertaSuave,
+                      colorTexto: c.alerta,
                     )
                   else if (_esRegalo)
                     _construirEtiquetaEstado(
                       texto: 'REGALO',
-                      fondo: const Color(0xFFD1C4E9),
-                      colorTexto: const Color(0xFF5E35B1),
+                      fondo: c.tinta.withValues(alpha: 0.1),
+                      colorTexto: c.tinta,
                     )
                   else
                     _construirEtiquetaEstado(
                       texto: pedido.pagado ? 'PAGADO' : 'POR COBRAR',
-                      fondo: pedido.pagado
-                          ? const Color(0xFFD9F99D)
-                          : Colors.amber.shade100,
-                      colorTexto: Colors.black87,
+                      fondo: pedido.pagado ? c.completadoSuave : c.alertaSuave,
+                      colorTexto: pedido.pagado ? c.completado : c.alerta,
                     ),
                 ],
               ),
               const SizedBox(height: 10),
 
               _construirFilaMetadato(
+                c: c,
                 etiqueta: 'Tarifa',
                 valor: pedido.tarifa == TipoTarifa.tienda
                     ? 'Tienda'
                     : 'Público',
               ),
               _construirFilaMetadato(
+                c: c,
                 etiqueta: 'Registrado',
                 valor: DateFormat('dd/MM/yyyy HH:mm')
                     .format(pedido.horaRegistro),
               ),
               if (pedido.horaUltimaEdicion != null)
                 _construirFilaMetadato(
+                  c: c,
                   etiqueta: 'Editado',
                   valor: DateFormat('dd/MM/yyyy HH:mm')
                       .format(pedido.horaUltimaEdicion!),
                 ),
               if (_esRegalo && pedido.motivoRegalo != null)
                 _construirFilaMetadato(
+                  c: c,
                   etiqueta: 'Motivo del regalo',
                   valor: pedido.motivoRegalo!,
                 ),
@@ -578,6 +534,7 @@ class _TarjetaTicketState extends State<TarjetaTicket> {
 
               if (pedido.cantidadPuerco > 0)
                 _construirRenglonProducto(
+                  c: c,
                   nombre: 'Tamal de puerco',
                   cantidad: pedido.cantidadPuerco,
                   precioUnitario: pedido.precioPuercoAplicado,
@@ -586,6 +543,7 @@ class _TarjetaTicketState extends State<TarjetaTicket> {
               if (pedido.cantidadElote > 0) ...[
                 if (pedido.cantidadPuerco > 0) const SizedBox(height: 10),
                 _construirRenglonProducto(
+                  c: c,
                   nombre: 'Tamal de elote',
                   cantidad: pedido.cantidadElote,
                   precioUnitario: pedido.precioEloteAplicado,
@@ -597,17 +555,19 @@ class _TarjetaTicketState extends State<TarjetaTicket> {
 
               if (_conPrecioEspecial) ...[
                 _construirFilaMetadato(
+                  c: c,
                   etiqueta: 'Subtotal',
                   valor: _moneda.format(pedido.totalCalculado),
                 ),
                 _construirFilaMetadato(
+                  c: c,
                   etiqueta: _etiquetaPrecioEspecial,
                   valor: _diferenciaPrecioEspecial,
                 ),
                 const SizedBox(height: 2),
                 Text(
                   'Total acordado con el cliente',
-                  style: TextStyle(fontSize: 11, color: Colors.orange.shade800),
+                  style: TextStyle(fontSize: 11, color: c.acento),
                 ),
                 const Divider(height: 22),
               ],
@@ -627,10 +587,7 @@ class _TarjetaTicketState extends State<TarjetaTicket> {
                       ),
                       Text(
                         '${pedido.totalPiezas} pieza(s) en total',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: Colors.black54,
-                        ),
+                        style: TextStyle(fontSize: 12, color: c.tintaSuave),
                       ),
                     ],
                   ),
@@ -647,13 +604,13 @@ class _TarjetaTicketState extends State<TarjetaTicket> {
                 ],
               ),
               const SizedBox(height: 10),
-              const Text(
+              Text(
                 '¡Gracias por su preferencia!',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 12,
                   fontStyle: FontStyle.italic,
-                  color: Colors.black54,
+                  color: c.tintaSuave,
                 ),
               ),
             ],
@@ -661,7 +618,6 @@ class _TarjetaTicketState extends State<TarjetaTicket> {
         ),
         const SizedBox(height: 10),
 
-        // Acciones de exportación
         Row(
           children: [
             Expanded(
@@ -690,7 +646,6 @@ class _TarjetaTicketState extends State<TarjetaTicket> {
     );
   }
 
-  /// Construye una insignia compacta para el estatus financiero o de cancelación.
   Widget _construirEtiquetaEstado({
     required String texto,
     required Color fondo,
@@ -713,8 +668,8 @@ class _TarjetaTicketState extends State<TarjetaTicket> {
     );
   }
 
-  /// Construye un renglón clave-valor alineado para los metadatos del pedido.
   Widget _construirFilaMetadato({
+    required FogonColores c,
     required String etiqueta,
     required String valor,
   }) {
@@ -723,10 +678,7 @@ class _TarjetaTicketState extends State<TarjetaTicket> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(
-            etiqueta,
-            style: const TextStyle(fontSize: 13, color: Colors.black54),
-          ),
+          Text(etiqueta, style: TextStyle(fontSize: 13, color: c.tintaSuave)),
           Text(
             valor,
             style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
@@ -736,8 +688,8 @@ class _TarjetaTicketState extends State<TarjetaTicket> {
     );
   }
 
-  /// Construye la línea de desglose con cantidad, precio unitario y subtotal.
   Widget _construirRenglonProducto({
+    required FogonColores c,
     required String nombre,
     required int cantidad,
     required double precioUnitario,
@@ -756,7 +708,7 @@ class _TarjetaTicketState extends State<TarjetaTicket> {
               ),
               Text(
                 '${_importe(precioUnitario)} c/u',
-                style: const TextStyle(fontSize: 12, color: Colors.black54),
+                style: TextStyle(fontSize: 12, color: c.tintaSuave),
               ),
             ],
           ),

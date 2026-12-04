@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../models/pedido.dart';
+import '../theme/fogon_colores.dart';
 import 'titulo_marcador.dart';
 
 /// Magnitud que se grafica en el eje vertical.
@@ -18,9 +19,6 @@ enum _Metrica {
   /// Texto mostrado en el selector.
   final String etiqueta;
 }
-
-const Color _colorBase = colorMarcador;
-const Color _colorPico = Color(0xFF8B1E3F);
 
 // ---------------------------------------------------------------------------
 // Helpers de datos y formato
@@ -88,23 +86,12 @@ Map<int, double> _porDia(List<Pedido> pedidos, _Metrica m) {
 double _maximo(Iterable<double> valores) =>
     valores.fold<double>(0, (a, b) => math.max(a, b));
 
-/// Escala vertical de una gráfica a partir de su valor máximo.
-///
-/// Busca el paso más pequeño de la serie 1, 2, 5, 10, 20, 50, 100, 200, 500…
-/// con el que el eje quede en **5 tramos o menos**; el techo es el primer
-/// múltiplo de ese paso que alcanza el máximo (la barra más alta llega al tope).
-/// Ejemplos: máximo 25 → paso 5, techo 25; máximo 10 → paso 2, techo 10;
-/// máximo 26 → paso 10, techo 30; máximo $450 → paso $100, techo $500.
-///
-/// Es la misma regla para la gráfica por día y la de horas pico, y funciona
-/// igual para pedidos, piezas y pesos.
 ({double paso, double techo}) _escala(double maximo) {
   const base = [1.0, 2.0, 5.0];
   var magnitud = 1.0;
   while (true) {
     for (final b in base) {
       final paso = b * magnitud;
-      // El pequeño margen evita que 25.0000000001 / 5 salte a 6 tramos.
       final tramos = (maximo / paso - 1e-9).ceil();
       if (tramos <= 5) {
         return (paso: paso, techo: math.max(1, tramos) * paso);
@@ -114,17 +101,17 @@ double _maximo(Iterable<double> valores) =>
   }
 }
 
-FlGridData _cuadricula(double paso) => FlGridData(
+FlGridData _cuadricula(double paso, Color colorLinea) => FlGridData(
   show: true,
   drawVerticalLine: false,
   horizontalInterval: paso,
-  getDrawingHorizontalLine: (_) =>
-      FlLine(color: Colors.black12, strokeWidth: 1),
+  getDrawingHorizontalLine: (_) => FlLine(color: colorLinea, strokeWidth: 1),
 );
 
 FlTitlesData _titulos({
   required double paso,
   required _Metrica metrica,
+  required FogonColores colores,
   required String Function(int) abajo,
 }) {
   return FlTitlesData(
@@ -138,7 +125,7 @@ FlTitlesData _titulos({
         getTitlesWidget: (v, _) => Text(
           _formatoCorto(v, metrica),
           textAlign: TextAlign.right,
-          style: const TextStyle(fontSize: 10, color: Colors.black54),
+          style: TextStyle(fontSize: 10, color: colores.tintaSuave),
         ),
       ),
     ),
@@ -150,7 +137,7 @@ FlTitlesData _titulos({
           padding: const EdgeInsets.only(top: 4),
           child: Text(
             abajo(v.toInt()),
-            style: const TextStyle(fontSize: 11, color: Colors.black87),
+            style: TextStyle(fontSize: 11, color: colores.tinta),
           ),
         ),
       ),
@@ -162,24 +149,9 @@ FlTitlesData _titulos({
 // Sección completa
 // ---------------------------------------------------------------------------
 
-/// Bloque de gráficas de la pestaña Resumen.
-///
-/// Muestra tres cosas, todas con el mismo selector de métrica
-/// (pedidos, ventas o piezas):
-///
-/// 1. **Por día:** una barra por día de la semana. Al tocar una barra se abre
-///    debajo la gráfica **por hora de ese día únicamente**.
-/// 2. **Detalle del día:** visible solo con un día seleccionado.
-/// 3. **Horas pico:** la gráfica por hora de **todos los días** juntos, con
-///    la hora más fuerte resaltada en tinto.
-///
-/// Se ignoran los pedidos cancelados y las devoluciones. Las horas se toman
-/// de [Pedido.horaRegistro].
 class SeccionGraficas extends StatefulWidget {
-  /// Pedidos de la semana (o grupo de semanas) que se quiere graficar.
   final List<Pedido> pedidos;
 
-  /// Crea una instancia de [SeccionGraficas].
   const SeccionGraficas({super.key, required this.pedidos});
 
   @override
@@ -236,7 +208,6 @@ class _SeccionGraficasState extends State<SeccionGraficas> {
         ),
 
         const SizedBox(height: 24),
-        // Encabezado con altura fija de 36px para que no brinque al aparecer/desaparecer la X
         SizedBox(
           height: 36,
           child: Row(
@@ -265,7 +236,6 @@ class _SeccionGraficasState extends State<SeccionGraficas> {
           ),
         ),
         const SizedBox(height: 4),
-        // El AnimatedSwitcher se queda aquí animando solo el cambio de gráfica
         AnimatedSwitcher(
           duration: const Duration(milliseconds: 220),
           child: _GraficaHoras(
@@ -298,9 +268,11 @@ class _GraficaDias extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colores;
     final maximo = _maximo(porDia.values);
-    if (maximo <= 0)
+    if (maximo <= 0) {
       return const Center(child: Text('Sin datos para graficar.'));
+    }
 
     const letras = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
     final escala = _escala(maximo);
@@ -312,10 +284,11 @@ class _GraficaDias extends StatelessWidget {
         maxY: maxY,
         alignment: BarChartAlignment.spaceAround,
         borderData: FlBorderData(show: false),
-        gridData: _cuadricula(paso),
+        gridData: _cuadricula(paso, c.borde),
         titlesData: _titulos(
           paso: paso,
           metrica: metrica,
+          colores: c,
           abajo: (d) => letras[(d - 1).clamp(0, 6)],
         ),
         barTouchData: BarTouchData(
@@ -338,18 +311,18 @@ class _GraficaDias extends StatelessWidget {
                   toY: porDia[d] ?? 0,
                   width: 24,
                   color: seleccionado == null || seleccionado == d
-                      ? _colorBase
-                      : _colorBase.withAlpha(90),
+                      ? c.acento
+                      : c.acento.withValues(alpha: 0.35),
                   borderRadius: const BorderRadius.vertical(
                     top: Radius.circular(4),
                   ),
                   borderSide: seleccionado == d
-                      ? const BorderSide(color: Colors.black87, width: 2)
+                      ? BorderSide(color: c.tinta, width: 2)
                       : BorderSide.none,
                   backDrawRodData: BackgroundBarChartRodData(
                     show: true,
                     toY: maxY,
-                    color: Colors.black.withAlpha(10),
+                    color: c.tinta.withValues(alpha: 0.04),
                   ),
                 ),
               ],
@@ -384,6 +357,7 @@ class _GraficaHorasState extends State<_GraficaHoras> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colores;
     final t = Theme.of(context).textTheme;
     final m = widget.metrica;
     final porHora = _porHora(widget.pedidos, m);
@@ -396,8 +370,6 @@ class _GraficaHorasState extends State<_GraficaHoras> {
       );
     }
 
-    // Rango visible: desde una hora antes de la primera venta hasta una
-    // después de la última, con un mínimo de 6 barras.
     final horas = porHora.keys;
     var ini = math.max(0, horas.reduce(math.min) - 1);
     var fin = math.min(23, horas.reduce(math.max) + 1);
@@ -406,7 +378,6 @@ class _GraficaHorasState extends State<_GraficaHoras> {
       if (fin - ini < 5 && fin < 23) fin++;
     }
     final cantidad = fin - ini + 1;
-    // Etiqueta cada 1, 2 o 3 barras para que no se encimen.
     final cadaN = cantidad <= 8 ? 1 : (cantidad <= 16 ? 2 : 3);
 
     final escala = _escala(maximo);
@@ -421,15 +392,15 @@ class _GraficaHorasState extends State<_GraficaHoras> {
           'Hora pico: ${_horaLarga(pico)} a ${_horaLarga((pico + 1) % 24)} · ${_formato(maximo, m)}',
           style: t.bodyMedium?.copyWith(
             fontWeight: FontWeight.w700,
-            color: _colorPico,
+            color: c.alerta,
           ),
         ),
         const SizedBox(height: 8),
         SizedBox(
           height: 200,
           child: LayoutBuilder(
-            builder: (context, c) {
-              final ancho = ((c.maxWidth - 46) / cantidad * 0.6)
+            builder: (context, box) {
+              final ancho = ((box.maxWidth - 46) / cantidad * 0.6)
                   .clamp(6.0, 22.0)
                   .toDouble();
               return BarChart(
@@ -437,10 +408,11 @@ class _GraficaHorasState extends State<_GraficaHoras> {
                   maxY: maxY,
                   alignment: BarChartAlignment.spaceAround,
                   borderData: FlBorderData(show: false),
-                  gridData: _cuadricula(paso),
+                  gridData: _cuadricula(paso, c.borde),
                   titlesData: _titulos(
                     paso: paso,
                     metrica: m,
+                    colores: c,
                     abajo: (h) => (h - ini) % cadaN == 0 ? _horaCorta(h) : '',
                   ),
                   barTouchData: BarTouchData(
@@ -461,21 +433,18 @@ class _GraficaHorasState extends State<_GraficaHoras> {
                             toY: porHora[h] ?? 0,
                             width: ancho,
                             color: (porHora[h] ?? 0) == maximo
-                                ? _colorPico
-                                : _colorBase,
+                                ? c.alerta
+                                : c.acento,
                             borderRadius: const BorderRadius.vertical(
                               top: Radius.circular(4),
                             ),
                             borderSide: _hora == h
-                                ? const BorderSide(
-                                    color: Colors.black87,
-                                    width: 2,
-                                  )
+                                ? BorderSide(color: c.tinta, width: 2)
                                 : BorderSide.none,
                             backDrawRodData: BackgroundBarChartRodData(
                               show: true,
                               toY: maxY,
-                              color: Colors.black.withAlpha(10),
+                              color: c.tinta.withValues(alpha: 0.04),
                             ),
                           ),
                         ],

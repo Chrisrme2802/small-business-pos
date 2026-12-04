@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
-/// Amarillo "marcatextos" de los bocetos y verde limón de la pestaña activa.
-const colorMarcador = Color(0xFFE0A526);
-const colorActivo = Color(0xFFC6F135);
+import '../theme/fogon_colores.dart';
+
+/// Constantes de compatibilidad temporal mientras se terminan de migrar
+/// las pantallas.
+const colorMarcador = FogonPaleta.acento;
+const colorActivo = FogonPaleta.completadoSuave;
 
 final moneda = NumberFormat.currency(locale: 'es_MX', symbol: '\$');
 
-/// Título de sección con fondo tipo marcatextos.
+/// Título de sección en negrita (sin resaltador, según el rediseño).
 class TituloMarcador extends StatelessWidget {
   final String texto;
   final Widget? trailing;
@@ -17,17 +20,10 @@ class TituloMarcador extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
-          decoration: BoxDecoration(
-            color: colorMarcador.withAlpha(210),
-            borderRadius: BorderRadius.circular(4),
-          ),
-          child: Text(
-            texto,
-            style: Theme.of(context).textTheme.titleLarge
-                ?.copyWith(fontWeight: FontWeight.w800),
-          ),
+        Text(
+          texto,
+          style: Theme.of(context).textTheme.titleLarge
+              ?.copyWith(fontWeight: FontWeight.w800),
         ),
         if (trailing != null) ...[const Spacer(), trailing!],
       ],

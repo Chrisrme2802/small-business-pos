@@ -4,22 +4,17 @@ import 'package:provider/provider.dart';
 
 import '../controllers/pos_controller.dart';
 import '../models/pedido.dart';
+import '../theme/fogon_colores.dart';
+import '../widgets/desglose_ventas.dart';
+import '../widgets/dialogos/confirmar_con_espera.dart';
+import '../widgets/graficas_resumen.dart';
 import '../widgets/stepper_cantidad.dart';
 import '../widgets/tarjeta_estado_cuenta.dart';
 import '../widgets/tarjeta_pedido.dart';
 import '../widgets/titulo_marcador.dart';
-import '../widgets/graficas_resumen.dart';
-import '../widgets/desglose_ventas.dart';
 
 /// Pantalla de corte semanal, cobranza, devoluciones y analítica (Pestaña 3).
-///
-/// Permite consultar la semana abierta (`Actual`), el último corte cerrado
-/// (`Pasada`) y el historial previo (`Anteriores`) tanto en acumulado global
-/// como por semana individual, además de gestionar devoluciones, emitir
-/// estados de cuenta consolidados, liquidar cuentas por cobrar y visualizar
-/// gráficas de ventas y horas pico.
 class ResumenScreen extends StatefulWidget {
-  /// Crea una instancia de [ResumenScreen].
   const ResumenScreen({super.key});
 
   @override
@@ -27,49 +22,27 @@ class ResumenScreen extends StatefulWidget {
 }
 
 class _ResumenScreenState extends State<ResumenScreen> {
-  /// Índice del selector de semana (`0`: Anteriores, `1`: Pasada, `2`: Actual).
   int _sel = 2;
-
-  /// Identificador de la semana individual elegida dentro de `Anteriores`
-  /// (`null` representa el acumulado de todas las semanas anteriores).
   String? _semanaAnteriorSeleccionada;
-
-  /// Texto de búsqueda para filtrar clientes o tiendas en la sección de cuentas.
   String _busquedaCuentas = '';
 
-  /// Color resaltador usado en las barras de gráficas y chips activos.
-  static const Color _colorMarcador = Color(0xFFD9F99D);
-
-  /// Formateador de moneda en pesos mexicanos (`$0.00`).
   static final NumberFormat _moneda = NumberFormat.currency(
     locale: 'es_MX',
     symbol: '\$',
   );
 
-  /// Muestra un diálogo de confirmación y archiva los movimientos saldados o
-  /// cancelados de la semana actual, dejando abierta la nueva semana.
   Future<void> _cerrarSemana() async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Cerrar semana'),
-        content: const Text(
+    final c = context.colores;
+    final ok = await confirmarConEspera(
+      context,
+      titulo: 'Cerrar semana',
+      mensaje:
           'Los pedidos saldados (y cancelados) de esta semana pasarán a "Pasada" '
-          'y se iniciará una nueva semana en blanco (las cuentas por cobrar siguen activas). ¿Continuar?',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Cerrar y abrir nueva'),
-          ),
-        ],
-      ),
+          'y se iniciará una nueva semana en blanco (las cuentas por cobrar siguen activas).',
+      textoConfirmar: 'Cerrar y abrir nueva',
+      colorConfirmar: c.acento,
     );
-    if (ok == true && mounted) {
+    if (ok && mounted) {
       final etiqueta = DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now());
       context.read<PosController>().cerrarSemana(etiqueta);
       ScaffoldMessenger.of(context).showSnackBar(
@@ -82,8 +55,6 @@ class _ResumenScreenState extends State<ResumenScreen> {
     }
   }
 
-  /// Abre el diálogo para registrar una devolución de mercancía a una tienda
-  /// o cliente sin alterar sus pedidos históricos.
   Future<void> _abrirDialogoDevolucionCliente(String cliente) async {
     int devPuerco = 0;
     int devElote = 0;
@@ -163,6 +134,7 @@ class _ResumenScreenState extends State<ResumenScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colores;
     final p = context.watch<PosController>();
 
     final cerradas = p.semanasCerradas;
@@ -266,7 +238,7 @@ class _ResumenScreenState extends State<ResumenScreen> {
                 ChoiceChip(
                   label: Text('Todas (${anterioresIds.length})'),
                   selected: filtroAnteriorActivo == null,
-                  selectedColor: _colorMarcador,
+                  selectedColor: c.completadoSuave,
                   onSelected: (_) =>
                       setState(() => _semanaAnteriorSeleccionada = null),
                 ),
@@ -275,7 +247,7 @@ class _ResumenScreenState extends State<ResumenScreen> {
                   ChoiceChip(
                     label: Text(id),
                     selected: filtroAnteriorActivo == id,
-                    selectedColor: _colorMarcador,
+                    selectedColor: c.completadoSuave,
                     onSelected: (_) =>
                         setState(() => _semanaAnteriorSeleccionada = id),
                   ),
@@ -286,9 +258,8 @@ class _ResumenScreenState extends State<ResumenScreen> {
           ),
         ],
 
-        const SizedBox(height: 16),
-
-        if (esSemanaActual)
+        if (esSemanaActual) ...[
+          const SizedBox(height: 12),
           Align(
             alignment: Alignment.centerRight,
             child: OutlinedButton.icon(
@@ -299,9 +270,9 @@ class _ResumenScreenState extends State<ResumenScreen> {
               label: const Text('Cerrar semana'),
             ),
           ),
-        const SizedBox(height: 16),
+        ],
 
-        const SizedBox(height: 6),
+        const SizedBox(height: 12),
         Text(subtituloSemana, style: Theme.of(context).textTheme.bodySmall),
         const SizedBox(height: 12),
 
@@ -321,15 +292,18 @@ class _ResumenScreenState extends State<ResumenScreen> {
           for (final dia in (porDia.keys.toList()..sort()))
             _DiaTile(dia: dia, pedidos: porDia[dia]!, moneda: _moneda),
 
+        const SizedBox(height: 8),
         Row(
           children: [
             _Kpi('Vendido neto', total, _moneda),
+            const SizedBox(width: 6),
             _Kpi('En caja', encaja, _moneda),
+            const SizedBox(width: 6),
             _Kpi('Por cobrar', porCobrar, _moneda),
           ],
         ),
         const SizedBox(height: 12),
-        DesgloseVentasPorTarifa(movimientos: movimientosVigentes), // NUEVO
+        DesgloseVentasPorTarifa(movimientos: movimientosVigentes),
         const SizedBox(height: 20),
 
         TituloMarcador(
@@ -381,8 +355,6 @@ class _ResumenScreenState extends State<ResumenScreen> {
   }
 }
 
-/// Tarjeta desplegable de un cliente o tienda (por cobrar o histórico cerrado)
-/// con acceso a su ticket consolidado de estado de cuenta, devoluciones y cobro.
 class _CuentaClienteTile extends StatelessWidget {
   final String cliente;
   final List<Pedido> movimientos;
@@ -404,6 +376,7 @@ class _CuentaClienteTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colores;
     final devoluciones = movimientos
         .where((m) => m.esDevolucion && !m.cancelado)
         .toList();
@@ -425,9 +398,10 @@ class _CuentaClienteTile extends StatelessWidget {
     return Card(
       margin: const EdgeInsets.symmetric(vertical: 4),
       elevation: 0,
+      color: c.tarjeta,
       shape: RoundedRectangleBorder(
-        side: const BorderSide(color: Colors.black26),
-        borderRadius: BorderRadius.circular(8),
+        side: BorderSide(color: c.borde),
+        borderRadius: BorderRadius.circular(10),
       ),
       child: ExpansionTile(
         shape: const Border(),
@@ -442,16 +416,16 @@ class _CuentaClienteTile extends StatelessWidget {
         childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
         children: [
           if (devoluciones.isNotEmpty) ...[
-            const Align(
+            Align(
               alignment: Alignment.centerLeft,
               child: Padding(
-                padding: EdgeInsets.only(top: 4, bottom: 4),
+                padding: const EdgeInsets.only(top: 4, bottom: 4),
                 child: Text(
                   'Devoluciones aplicadas',
                   style: TextStyle(
                     fontWeight: FontWeight.w800,
                     fontSize: 12,
-                    color: Color(0xFF8B1E3F),
+                    color: c.alerta,
                   ),
                 ),
               ),
@@ -494,7 +468,6 @@ class _CuentaClienteTile extends StatelessWidget {
   }
 }
 
-/// Renglón visual que conserva el historial de una devolución aplicada.
 class _TarjetaDevolucion extends StatelessWidget {
   final Pedido devolucion;
   final NumberFormat moneda;
@@ -503,6 +476,7 @@ class _TarjetaDevolucion extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colores;
     final partes = <String>[
       if (devolucion.cantidadPuerco > 0) '-${devolucion.cantidadPuerco} Puerco',
       if (devolucion.cantidadElote > 0) '-${devolucion.cantidadElote} Elote',
@@ -512,19 +486,13 @@ class _TarjetaDevolucion extends StatelessWidget {
       margin: const EdgeInsets.symmetric(vertical: 3),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: const Color(0xFFFDF2F4),
-        border: Border.all(
-          color: const Color(0xFF8B1E3F).withValues(alpha: 0.4),
-        ),
+        color: c.alertaSuave,
+        border: Border.all(color: c.alerta.withValues(alpha: 0.4)),
         borderRadius: BorderRadius.circular(8),
       ),
       child: Row(
         children: [
-          const Icon(
-            Icons.assignment_return,
-            size: 18,
-            color: Color(0xFF8B1E3F),
-          ),
+          Icon(Icons.assignment_return, size: 18, color: c.alerta),
           const SizedBox(width: 8),
           Expanded(
             child: Column(
@@ -532,9 +500,9 @@ class _TarjetaDevolucion extends StatelessWidget {
               children: [
                 Text(
                   'Devolución · ${partes.join(' · ')}',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontWeight: FontWeight.w700,
-                    color: Color(0xFF8B1E3F),
+                    color: c.alerta,
                   ),
                 ),
                 Text(
@@ -546,10 +514,7 @@ class _TarjetaDevolucion extends StatelessWidget {
           ),
           Text(
             moneda.format(devolucion.totalPesos),
-            style: const TextStyle(
-              fontWeight: FontWeight.w800,
-              color: Color(0xFF8B1E3F),
-            ),
+            style: TextStyle(fontWeight: FontWeight.w800, color: c.alerta),
           ),
         ],
       ),
@@ -557,7 +522,6 @@ class _TarjetaDevolucion extends StatelessWidget {
   }
 }
 
-/// Tarjeta compacta de indicador clave de rendimiento financiero (KPI).
 class _Kpi extends StatelessWidget {
   final String titulo;
   final double valor;
@@ -567,12 +531,15 @@ class _Kpi extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colores;
     return Expanded(
       child: Card(
+        margin: EdgeInsets.zero,
         elevation: 0,
+        color: c.tarjeta,
         shape: RoundedRectangleBorder(
-          side: const BorderSide(color: Colors.black26),
-          borderRadius: BorderRadius.circular(8),
+          side: BorderSide(color: c.borde),
+          borderRadius: BorderRadius.circular(10),
         ),
         child: Padding(
           padding: const EdgeInsets.all(10),
@@ -598,7 +565,6 @@ class _Kpi extends StatelessWidget {
   }
 }
 
-/// Acordeón desplegable que agrupa los pedidos por día de la semana y hora.
 class _DiaTile extends StatelessWidget {
   final int dia;
   final List<Pedido> pedidos;

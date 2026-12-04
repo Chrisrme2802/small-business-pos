@@ -3,19 +3,10 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../models/pedido.dart';
+import '../theme/fogon_colores.dart';
 import 'titulo_marcador.dart';
 
 /// Desglose interactivo de las ventas de un periodo por **tarifa**.
-///
-/// Muestra una fila de tres cajas: **Público** y **Tienda** con ancho
-/// proporcional a su porcentaje de la venta, y una caja pequeña de **regalos**.
-/// Al tocar una caja se abre debajo su desglose (importe, pedidos, piezas y
-/// saldo por cobrar; en regalos, el detalle por motivo). Tocarla de nuevo la
-/// cierra.
-///
-/// Recibe los movimientos **vigentes** (sin cancelados) del periodo consultado
-/// en Resumen. Las devoluciones restan del grupo de su tarifa y los regalos no
-/// suman a ninguno de los dos grupos de dinero.
 class DesgloseVentasPorTarifa extends StatefulWidget {
   /// Movimientos vigentes (no cancelados) del periodo consultado.
   final List<Pedido> movimientos;
@@ -32,10 +23,6 @@ class DesgloseVentasPorTarifa extends StatefulWidget {
 enum _Grupo { publico, tienda, regalos }
 
 class _DesgloseVentasPorTarifaState extends State<DesgloseVentasPorTarifa> {
-  static const Color _colorPublico = colorMarcador;
-  static const Color _colorTienda = Color(0xFF2B2B2B);
-  static const Color _colorRegalo = Color(0xFF5E35B1);
-
   /// Caja abierta actualmente (`null` = ninguna).
   _Grupo? _seleccion;
 
@@ -47,6 +34,11 @@ class _DesgloseVentasPorTarifaState extends State<DesgloseVentasPorTarifa> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colores;
+    final colorPublico = c.acento;
+    final colorTienda = c.tinta;
+    final colorRegalo = c.tinta;
+
     final publico = _Totales.de(
       widget.movimientos.where(
         (x) => x.tarifa == TipoTarifa.publico && !_esRegalo(x),
@@ -82,8 +74,9 @@ class _DesgloseVentasPorTarifaState extends State<DesgloseVentasPorTarifa> {
               child: _Caja(
                 titulo: 'Público',
                 porcentaje: pctPublico,
-                color: _colorPublico,
-                oscuro: false,
+                color: colorPublico,
+                fondoSuave: c.acentoSuave,
+                textoSeleccionado: c.sobreAcento,
                 seleccionada: _seleccion == _Grupo.publico,
                 onTap: () => _alternar(_Grupo.publico),
               ),
@@ -94,8 +87,9 @@ class _DesgloseVentasPorTarifaState extends State<DesgloseVentasPorTarifa> {
               child: _Caja(
                 titulo: 'Tienda',
                 porcentaje: pctTienda,
-                color: _colorTienda,
-                oscuro: true,
+                color: colorTienda,
+                fondoSuave: c.tarjeta,
+                textoSeleccionado: c.fondo,
                 seleccionada: _seleccion == _Grupo.tienda,
                 onTap: () => _alternar(_Grupo.tienda),
               ),
@@ -105,7 +99,6 @@ class _DesgloseVentasPorTarifaState extends State<DesgloseVentasPorTarifa> {
               width: 56,
               child: _CajaRegalos(
                 cantidad: regalos.length,
-                color: _colorRegalo,
                 seleccionada: _seleccion == _Grupo.regalos,
                 onTap: () => _alternar(_Grupo.regalos),
               ),
@@ -120,16 +113,16 @@ class _DesgloseVentasPorTarifaState extends State<DesgloseVentasPorTarifa> {
             _Grupo.publico => _DetalleTarifa(
               titulo: 'Público · precio público',
               datos: publico,
-              color: _colorPublico,
+              color: colorPublico,
             ),
             _Grupo.tienda => _DetalleTarifa(
               titulo: 'Tienda · precio tienda',
               datos: tienda,
-              color: _colorTienda,
+              color: colorTienda,
             ),
             _Grupo.regalos => _DetalleRegalos(
               regalos: regalos,
-              color: _colorRegalo,
+              color: colorRegalo,
             ),
           },
         ),
@@ -140,16 +133,9 @@ class _DesgloseVentasPorTarifaState extends State<DesgloseVentasPorTarifa> {
 
 /// Acumulados de un grupo de movimientos.
 class _Totales {
-  /// Importe neto (las devoluciones restan).
   final double total;
-
-  /// Parte del importe que aún no está cobrada.
   final double porCobrar;
-
-  /// Número de pedidos (sin contar devoluciones).
   final int pedidos;
-
-  /// Piezas netas (las devueltas restan).
   final int piezas;
 
   const _Totales({
@@ -159,8 +145,6 @@ class _Totales {
     required this.piezas,
   });
 
-  /// Calcula los acumulados de [movimientos] con la misma lógica que las
-  /// tarjetas de Resumen: `porCobrar = total - lo ya cobrado`, sin bajar de 0.
   factory _Totales.de(Iterable<Pedido> movimientos) {
     var total = 0.0;
     var cobrado = 0.0;
@@ -190,7 +174,8 @@ class _Caja extends StatelessWidget {
   final String titulo;
   final double? porcentaje;
   final Color color;
-  final bool oscuro;
+  final Color fondoSuave;
+  final Color textoSeleccionado;
   final bool seleccionada;
   final VoidCallback onTap;
 
@@ -198,15 +183,17 @@ class _Caja extends StatelessWidget {
     required this.titulo,
     required this.porcentaje,
     required this.color,
-    required this.oscuro,
+    required this.fondoSuave,
+    required this.textoSeleccionado,
     required this.seleccionada,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    final relleno = seleccionada ? color : color.withAlpha(oscuro ? 28 : 70);
-    final texto = seleccionada && oscuro ? Colors.white : Colors.black87;
+    final c = context.colores;
+    final relleno = seleccionada ? color : fondoSuave;
+    final texto = seleccionada ? textoSeleccionado : c.tinta;
     final forma = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(10),
       side: BorderSide(color: color, width: seleccionada ? 2 : 1),
@@ -255,27 +242,26 @@ class _Caja extends StatelessWidget {
 /// Caja pequeña de regalos: solo ícono y conteo.
 class _CajaRegalos extends StatelessWidget {
   final int cantidad;
-  final Color color;
   final bool seleccionada;
   final VoidCallback onTap;
 
   const _CajaRegalos({
     required this.cantidad,
-    required this.color,
     required this.seleccionada,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colores;
     final forma = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(10),
-      side: BorderSide(color: color, width: seleccionada ? 2 : 1),
+      side: BorderSide(color: c.tinta, width: seleccionada ? 2 : 1),
     );
-    final fg = seleccionada ? Colors.white : color;
+    final fg = seleccionada ? c.fondo : c.tinta;
 
     return Material(
-      color: seleccionada ? color : color.withAlpha(22),
+      color: seleccionada ? c.tinta : c.tarjeta,
       shape: forma,
       child: InkWell(
         customBorder: forma,
@@ -309,6 +295,7 @@ class _DetalleTarifa extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colores;
     final t = Theme.of(context).textTheme;
     return Container(
       width: double.infinity,
@@ -335,16 +322,10 @@ class _DetalleTarifa extends StatelessWidget {
           if (datos.porCobrar > 0)
             Text(
               'Por cobrar ${moneda.format(datos.porCobrar)}',
-              style: TextStyle(
-                fontWeight: FontWeight.w700,
-                color: Colors.orange.shade800,
-              ),
+              style: TextStyle(fontWeight: FontWeight.w700, color: c.alerta),
             )
           else if (datos.total > 0)
-            Text(
-              'Todo cobrado',
-              style: TextStyle(color: Colors.green.shade700),
-            ),
+            Text('Todo cobrado', style: TextStyle(color: c.completado)),
         ],
       ),
     );

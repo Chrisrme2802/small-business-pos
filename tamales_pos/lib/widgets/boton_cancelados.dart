@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/pedido.dart';
+import '../theme/fogon_colores.dart';
 import 'tarjeta_pedido.dart';
 
 /// Ficha compacta que reemplaza a los pedidos cancelados dentro de la lista.
@@ -55,9 +56,10 @@ class BotonCancelados extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (cancelados.isEmpty) return const SizedBox.shrink();
+    final c = context.colores;
     return ActionChip(
       tooltip: 'Pedidos cancelados',
-      avatar: Icon(Icons.cancel_outlined, size: 18, color: Colors.red.shade700),
+      avatar: Icon(Icons.cancel_outlined, size: 18, color: c.alerta),
       label: Text('${cancelados.length}'),
       onPressed: () => _abrir(context),
     );

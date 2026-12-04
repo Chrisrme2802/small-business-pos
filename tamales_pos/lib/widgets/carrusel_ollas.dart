@@ -1,12 +1,13 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:intl/intl.dart';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../controllers/pos_controller.dart';
 import '../models/olla_coccion.dart';
+import '../theme/fogon_colores.dart';
 import 'stepper_cantidad.dart';
 
 /// Carrusel deslizable de vaporeras activas con temporizador en tiempo real,
@@ -24,8 +25,6 @@ class _CarruselOllasState extends State<CarruselOllas> {
   final PageController _page = PageController();
   int _actual = 0;
   Timer? _timer;
-
-  static const Color _colorMarcador = Color(0xFFD9F99D);
 
   @override
   void initState() {
@@ -124,7 +123,6 @@ class _CarruselOllasState extends State<CarruselOllas> {
                         ChoiceChip(
                           label: Text('$m min'),
                           selected: !esCustom && minutos == m,
-                          selectedColor: _colorMarcador,
                           onSelected: (_) => setS(() {
                             esCustom = false;
                             minutos = m;
@@ -133,7 +131,6 @@ class _CarruselOllasState extends State<CarruselOllas> {
                       ChoiceChip(
                         label: const Text('Custom'),
                         selected: esCustom,
-                        selectedColor: _colorMarcador,
                         onSelected: (_) => setS(() => esCustom = true),
                       ),
                     ],
@@ -189,6 +186,7 @@ class _CarruselOllasState extends State<CarruselOllas> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colores;
     final p = context.watch<PosController>();
     final List<OllaCoccion> ollas = p.inventario.ollasActivas;
     final hayCongelados =
@@ -219,7 +217,7 @@ class _CarruselOllasState extends State<CarruselOllas> {
                       elevation: 0,
                       shape: RoundedRectangleBorder(
                         side: BorderSide(
-                          color: o.estaLista ? Colors.green : Colors.black38,
+                          color: o.estaLista ? c.completado : c.bordeFuerte,
                           width: 1.5,
                         ),
                         borderRadius: BorderRadius.circular(12),
@@ -248,7 +246,7 @@ class _CarruselOllasState extends State<CarruselOllas> {
                                       ?.copyWith(
                                         fontWeight: FontWeight.w800,
                                         color: o.estaLista
-                                            ? Colors.green.shade700
+                                            ? c.completado
                                             : null,
                                       ),
                                 ),
@@ -256,9 +254,7 @@ class _CarruselOllasState extends State<CarruselOllas> {
                                   Text(
                                     _textoTermino(o.horaFin),
                                     style: Theme.of(context).textTheme.bodySmall
-                                        ?.copyWith(
-                                          color: Colors.green.shade700,
-                                        ),
+                                        ?.copyWith(color: c.completado),
                                   ),
                                 Align(
                                   alignment: Alignment.centerLeft,
@@ -286,7 +282,7 @@ class _CarruselOllasState extends State<CarruselOllas> {
                 margin: const EdgeInsets.all(4),
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: i == indiceSeguro ? _colorMarcador : Colors.black26,
+                  color: i == indiceSeguro ? c.acento : c.borde,
                 ),
               ),
           ],
@@ -350,7 +346,7 @@ class _IconoOllaAnimadoState extends State<_IconoOllaAnimado>
 
   @override
   Widget build(BuildContext context) {
-    final colorOlla = Theme.of(context).colorScheme.onSurface;
+    final c = context.colores;
 
     return AnimatedBuilder(
       animation: _controller,
@@ -365,7 +361,8 @@ class _IconoOllaAnimadoState extends State<_IconoOllaAnimado>
             child: CustomPaint(
               size: const Size.square(_tamano),
               painter: _OllaPainter(
-                colorOlla: Colors.green,
+                colorOlla: c.completado,
+                colorVapor: c.alerta,
                 progreso: t,
                 conVapor: false,
               ),
@@ -376,7 +373,8 @@ class _IconoOllaAnimadoState extends State<_IconoOllaAnimado>
         return CustomPaint(
           size: const Size.square(_tamano),
           painter: _OllaPainter(
-            colorOlla: colorOlla,
+            colorOlla: c.tinta,
+            colorVapor: c.alerta,
             progreso: t,
             conVapor: true,
           ),
@@ -387,14 +385,14 @@ class _IconoOllaAnimadoState extends State<_IconoOllaAnimado>
 }
 
 class _OllaPainter extends CustomPainter {
-  static const colorVapor = Color(0xFF8B1E3F);
-
   final Color colorOlla;
+  final Color colorVapor;
   final double progreso;
   final bool conVapor;
 
   const _OllaPainter({
     required this.colorOlla,
+    required this.colorVapor,
     required this.progreso,
     required this.conVapor,
   });
@@ -477,5 +475,6 @@ class _OllaPainter extends CustomPainter {
   bool shouldRepaint(covariant _OllaPainter old) =>
       old.progreso != progreso ||
       old.colorOlla != colorOlla ||
+      old.colorVapor != colorVapor ||
       old.conVapor != conVapor;
 }

@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../theme/fogon_colores.dart';
+
 /// Muestra un diálogo de confirmación cuyo botón definitivo permanece
 /// deshabilitado durante [segundos] para evitar toques accidentales.
 ///
@@ -73,6 +75,7 @@ class _DialogoConEsperaState extends State<_DialogoConEspera> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colores;
     final listo = _restantes == 0;
     return AlertDialog(
       title: Text(widget.titulo),
@@ -87,7 +90,7 @@ class _DialogoConEsperaState extends State<_DialogoConEspera> {
             backgroundColor: widget.colorConfirmar,
             foregroundColor: widget.colorConfirmar == null
                 ? null
-                : Colors.white,
+                : c.sobreFuerte,
           ),
           onPressed: listo ? () => Navigator.of(context).pop(true) : null,
           child: Text(

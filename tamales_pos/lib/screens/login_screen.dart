@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../widgets/titulo_marcador.dart';
+import '../theme/fogon_colores.dart';
 
 /// Pantalla de acceso con correo y contraseña respaldada por **Supabase Auth**.
 ///
@@ -57,13 +58,15 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colores;
+    final esOscuro = Theme.of(context).brightness == Brightness.dark;
+
     return Scaffold(
-      backgroundColor: const Color(0xFFEDEDED),
+      backgroundColor: c.fondo,
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 480),
-          child: Container(
-            color: Colors.white,
+          child: Padding(
             padding: const EdgeInsets.all(24),
             child: Center(
               child: SingleChildScrollView(
@@ -71,10 +74,15 @@ class _LoginScreenState extends State<LoginScreen> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Icon(Icons.soup_kitchen, size: 56),
-                    const SizedBox(height: 12),
-                    const Center(child: TituloMarcador('Tamales POS')),
-                    const SizedBox(height: 28),
+                    Center(
+                      child: SvgPicture.asset(
+                        esOscuro
+                            ? 'assets/brand/fogon_logo_oscuro.svg'
+                            : 'assets/brand/fogon_logo.svg',
+                        height: 150,
+                      ),
+                    ),
+                    const SizedBox(height: 32),
                     TextField(
                       controller: _correo,
                       keyboardType: TextInputType.emailAddress,
@@ -97,26 +105,22 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                     if (_error != null) ...[
                       const SizedBox(height: 12),
-                      Text(
-                        _error!,
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.error,
-                        ),
-                      ),
+                      Text(_error!, style: TextStyle(color: c.alerta)),
                     ],
                     const SizedBox(height: 20),
                     FilledButton(
                       style: FilledButton.styleFrom(
                         minimumSize: const Size.fromHeight(50),
-                        backgroundColor: colorMarcador,
-                        foregroundColor: Colors.black,
                       ),
                       onPressed: _cargando ? null : _entrar,
                       child: _cargando
-                          ? const SizedBox(
+                          ? SizedBox(
                               width: 20,
                               height: 20,
-                              child: CircularProgressIndicator(strokeWidth: 2),
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: c.sobreAcento,
+                              ),
                             )
                           : const Text('Entrar'),
                     ),

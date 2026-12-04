@@ -4,13 +4,10 @@ import 'package:provider/provider.dart';
 
 import '../../controllers/pos_controller.dart';
 import '../../models/pedido.dart';
+import '../../theme/fogon_colores.dart';
 
 /// Abre el desglose de los tamales **reservados** en Listos por los pedidos
 /// programados de hoy que aún no se entregan.
-///
-/// Muestra, por sabor, cuántos hay Listos, cuántos están reservados y cuántos
-/// quedan libres (o cuántos faltan), y debajo la lista de pedidos en orden de
-/// hora de entrega.
 Future<void> mostrarReservasListos(BuildContext context) {
   return showDialog<void>(
     context: context,
@@ -74,7 +71,6 @@ class _DialogoReservas extends StatelessWidget {
   }
 }
 
-/// Línea de resumen de un sabor: Listos, reservado y libres (o faltantes).
 class _ResumenSabor extends StatelessWidget {
   final String nombre;
   final int listos;
@@ -88,6 +84,7 @@ class _ResumenSabor extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colores;
     final libres = listos - reservado;
     final faltan = libres < 0;
 
@@ -102,16 +99,13 @@ class _ResumenSabor extends StatelessWidget {
             Text('Listos $listos'),
             Text(
               'Reservados -$reservado',
-              style: TextStyle(
-                color: Colors.orange.shade900,
-                fontWeight: FontWeight.w600,
-              ),
+              style: TextStyle(color: c.acento, fontWeight: FontWeight.w600),
             ),
             Text(
               faltan ? 'Faltan ${-libres}' : 'Libres $libres',
               style: TextStyle(
                 fontWeight: FontWeight.w800,
-                color: faltan ? Colors.red.shade700 : Colors.green.shade700,
+                color: faltan ? c.alerta : c.completado,
               ),
             ),
           ],
@@ -121,7 +115,6 @@ class _ResumenSabor extends StatelessWidget {
   }
 }
 
-/// Renglón de un pedido programado: hora, cliente y piezas reservadas.
 class _RenglonPedido extends StatelessWidget {
   final Pedido pedido;
   final bool atrasado;
@@ -130,12 +123,13 @@ class _RenglonPedido extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colores;
     final piezas = <String>[
       if (pedido.cantidadPuerco > 0) '-${pedido.cantidadPuerco} Puerco',
       if (pedido.cantidadElote > 0) '-${pedido.cantidadElote} Elote',
     ].join(' · ');
 
-    final colorHora = atrasado ? Colors.red.shade700 : Colors.indigo.shade700;
+    final colorHora = atrasado ? c.alerta : c.tinta;
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 5),
@@ -145,7 +139,7 @@ class _RenglonPedido extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
             decoration: BoxDecoration(
-              color: atrasado ? Colors.red.shade50 : Colors.indigo.shade50,
+              color: atrasado ? c.alertaSuave : c.tinta.withValues(alpha: 0.08),
               borderRadius: BorderRadius.circular(8),
             ),
             child: Text(
@@ -166,7 +160,7 @@ class _RenglonPedido extends StatelessWidget {
                 if (atrasado)
                   Text(
                     'Atrasado',
-                    style: TextStyle(fontSize: 12, color: Colors.red.shade700),
+                    style: TextStyle(fontSize: 12, color: c.alerta),
                   ),
               ],
             ),

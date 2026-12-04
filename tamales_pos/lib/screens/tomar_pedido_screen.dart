@@ -4,19 +4,14 @@ import 'package:provider/provider.dart';
 
 import '../controllers/pos_controller.dart';
 import '../models/pedido.dart';
+import '../theme/fogon_colores.dart';
 import '../widgets/dialogos/dialogo_regalo.dart';
 import '../widgets/stepper_cantidad.dart';
 import '../widgets/tarjeta_ticket.dart';
 import '../widgets/titulo_marcador.dart';
 
 /// Pantalla de captura rápida de pedidos y generación de ticket (Pestaña 2).
-///
-/// Además de la tarifa y los productos, permite **asignar hora** de entrega y
-/// **asignar día** para capturar un pedido de otro día (por ejemplo, uno que
-/// hicieron ayer cuando no estabas). Los regalos no se capturan aquí: se
-/// registran desde el ícono de regalo del encabezado.
 class TomarPedidoScreen extends StatefulWidget {
-  /// Crea una instancia de [TomarPedidoScreen].
   const TomarPedidoScreen({super.key});
 
   @override
@@ -27,15 +22,12 @@ class _TomarPedidoScreenState extends State<TomarPedidoScreen> {
   String _nombre = '';
   TipoTarifa _tarifa = TipoTarifa.publico;
 
-  /// `true` = entrega inmediata; `false` = se asignó una hora de entrega.
   bool _inmediato = true;
   TimeOfDay? _hora;
 
-  /// `true` si se eligió "Asignar día"; [_fecha] guarda el día elegido.
   bool _otroDia = false;
   DateTime? _fecha;
 
-  /// Solo al asignar un día pasado: el pedido ya se entregó / ya se cobró ese día.
   bool _yaEntregado = false;
   bool _yaCobrado = false;
 
@@ -44,9 +36,6 @@ class _TomarPedidoScreenState extends State<TomarPedidoScreen> {
   Pedido? _creado;
   int _formKey = 0;
 
-  static const Color _colorMarcador = Color(0xFFD9F99D);
-
-  /// Cuántos días hacia atrás se puede asignar un pedido.
   static const int _diasAtras = 90;
 
   static final NumberFormat _moneda = NumberFormat.currency(
@@ -56,7 +45,6 @@ class _TomarPedidoScreenState extends State<TomarPedidoScreen> {
 
   int get _piezas => _cantPuerco + _cantElote;
 
-  /// `true` si se asignó un día distinto de hoy (siempre pasado).
   bool get _esDiaPasado =>
       _otroDia && _fecha != null && !_mismoDia(_fecha!, DateTime.now());
 
@@ -71,7 +59,6 @@ class _TomarPedidoScreenState extends State<TomarPedidoScreen> {
     if (t != null) setState(() => _hora = t);
   }
 
-  /// Abre el selector de fecha (de hoy hasta [_diasAtras] días atrás).
   Future<void> _elegirDia() async {
     final hoy = DateTime.now();
     final hoySinHora = DateTime(hoy.year, hoy.month, hoy.day);
@@ -85,7 +72,6 @@ class _TomarPedidoScreenState extends State<TomarPedidoScreen> {
     if (d != null) setState(() => _fecha = d);
   }
 
-  /// Texto del día elegido: `Ayer · sáb 22 nov` o `sáb 22 nov`.
   String _textoDia(DateTime d) {
     final hoy = DateTime.now();
     final ayer = hoy.subtract(const Duration(days: 1));
@@ -95,15 +81,6 @@ class _TomarPedidoScreenState extends State<TomarPedidoScreen> {
     return fecha;
   }
 
-  /// Registra el pedido.
-  ///
-  /// * Sin día asignado (o con hoy): se registra en este momento; si se asignó
-  ///   hora, esa es la hora de entrega de hoy.
-  /// * Con otro día: el pedido pertenece a ese día. Su hora de registro es la
-  ///   hora asignada o, si no hay, la hora actual del reloj; la hora de
-  ///   entrega (si se asignó) cae en ese mismo día. Si se marcó "ya entregado",
-  ///   el pedido se guarda como entregado en esa fecha sin tocar los Listos de
-  ///   hoy; si se marcó "ya cobrado", se guarda como pagado.
   void _confirmar() {
     final p = context.read<PosController>();
     final ahora = DateTime.now();
@@ -165,6 +142,7 @@ class _TomarPedidoScreenState extends State<TomarPedidoScreen> {
       );
     }
 
+    final c = context.colores;
     final p = context.watch<PosController>();
     final precios = p.precios;
     final precioPuerco = _tarifa == TipoTarifa.tienda
@@ -186,7 +164,6 @@ class _TomarPedidoScreenState extends State<TomarPedidoScreen> {
       children: [
         TituloMarcador(
           'Pedido',
-          // Acceso discreto al registro de regalos: solo un ícono.
           trailing: IconButton.outlined(
             tooltip: 'Registrar regalo',
             visualDensity: VisualDensity.compact,
@@ -199,7 +176,7 @@ class _TomarPedidoScreenState extends State<TomarPedidoScreen> {
         Autocomplete<String>(
           key: ValueKey(_formKey),
           optionsBuilder: (v) => p.clientesFrecuentes.where(
-            (c) => c.toLowerCase().contains(v.text.toLowerCase()),
+            (cliente) => cliente.toLowerCase().contains(v.text.toLowerCase()),
           ),
           onSelected: (v) => setState(() => _nombre = v),
           fieldViewBuilder: (ctx, ctrl, focus, _) => TextField(
@@ -286,7 +263,7 @@ class _TomarPedidoScreenState extends State<TomarPedidoScreen> {
                 label: const Text('Ya entregado'),
                 selected: _yaEntregado,
                 showCheckmark: false,
-                selectedColor: _colorMarcador,
+                selectedColor: c.completadoSuave,
                 onSelected: (v) => setState(() => _yaEntregado = v),
               ),
               FilterChip(
@@ -294,7 +271,7 @@ class _TomarPedidoScreenState extends State<TomarPedidoScreen> {
                 label: const Text('Ya cobrado'),
                 selected: _yaCobrado,
                 showCheckmark: false,
-                selectedColor: _colorMarcador,
+                selectedColor: c.completadoSuave,
                 onSelected: (v) => setState(() => _yaCobrado = v),
               ),
             ],
@@ -309,26 +286,26 @@ class _TomarPedidoScreenState extends State<TomarPedidoScreen> {
         const SizedBox(height: 16),
 
         const Text('Productos', style: TextStyle(fontWeight: FontWeight.w700)),
+        const SizedBox(height: 6),
         _construirFilaProducto(
+          c: c,
           nombre: 'Puerco',
           precioUnitario: precioPuerco,
           cantidad: _cantPuerco,
           onChanged: (v) => setState(() => _cantPuerco = v),
         ),
+        const SizedBox(height: 8),
         _construirFilaProducto(
+          c: c,
           nombre: 'Elote',
           precioUnitario: precioElote,
           cantidad: _cantElote,
           onChanged: (v) => setState(() => _cantElote = v),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 18),
 
         FilledButton(
-          style: FilledButton.styleFrom(
-            minimumSize: const Size.fromHeight(52),
-            backgroundColor: _colorMarcador,
-            foregroundColor: const Color.fromARGB(255, 1, 32, 4),
-          ),
+          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
           onPressed: puedeConfirmar ? _confirmar : null,
           child: Text(
             'Confirmar pedido (${_moneda.format(totalEstimado)})',
@@ -339,23 +316,33 @@ class _TomarPedidoScreenState extends State<TomarPedidoScreen> {
     );
   }
 
-  /// Renglón de un sabor: nombre y precio a la izquierda, contador con botones
-  /// de +1 y +5 a la derecha.
   Widget _construirFilaProducto({
+    required FogonColores c,
     required String nombre,
     required double precioUnitario,
     required int cantidad,
     required ValueChanged<int> onChanged,
   }) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: c.tarjeta,
+        border: Border.all(color: c.borde),
+        borderRadius: BorderRadius.circular(10),
+      ),
       child: Row(
         children: [
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(nombre, style: const TextStyle(fontSize: 18)),
+                Text(
+                  nombre,
+                  style: const TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
                 Text(
                   '${_moneda.format(precioUnitario)} c/u',
                   style: Theme.of(context).textTheme.bodySmall,

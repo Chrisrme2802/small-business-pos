@@ -6,23 +6,16 @@ import 'package:provider/provider.dart';
 
 import '../controllers/pos_controller.dart';
 import '../models/pedido.dart';
+import '../theme/fogon_colores.dart';
 import '../widgets/boton_cancelados.dart';
 import '../widgets/carrusel_ollas.dart';
+import '../widgets/dialogos/confirmar_con_espera.dart';
 import '../widgets/stepper_cantidad.dart';
 import '../widgets/tarjeta_pedido.dart';
 import '../widgets/titulo_marcador.dart';
 
 /// Pantalla principal de operación diaria del punto de venta (Pestaña 1).
-///
-/// Muestra el carrusel de ollas, el inventario y la lista de pedidos.
-///
-/// **Reservas en Listos:** si hay pedidos programados para hoy, la fila Listos
-/// muestra `13 [-5]`. Tocar la celda lleva al filtro *Por entregar*, baja hasta
-/// los pedidos programados e ilumina los que reservan ese sabor. Mantenerla
-/// presionada alterna entre `13 [-5]` y los tamales realmente libres. Al
-/// cambiar de filtro todo vuelve a su estado por defecto.
 class OperacionScreen extends StatefulWidget {
-  /// Crea una instancia de [OperacionScreen].
   const OperacionScreen({super.key});
 
   @override
@@ -34,22 +27,13 @@ class _OperacionScreenState extends State<OperacionScreen> {
   String _filtro = 'Todos';
   final TextEditingController _busquedaCtrl = TextEditingController();
 
-  /// Identificadores de los pedidos iluminados por tocar una reserva.
   Set<String> _resaltados = {};
-
-  /// Si es `true` la celda Listos muestra los tamales libres en vez de `N [-R]`.
   bool _verLibresPuerco = false;
   bool _verLibresElote = false;
 
-  /// Anclas para desplazar la pantalla hasta la lista de pedidos.
   final GlobalKey _keyPedidos = GlobalKey();
   final GlobalKey _keyProgramados = GlobalKey();
-
-  /// Refresca la pantalla cada minuto para actualizar los pedidos atrasados y
-  /// las reservas conforme avanza la hora.
   Timer? _reloj;
-
-  static const Color _colorActivo = Color(0xFFD9F99D);
 
   @override
   void initState() {
@@ -66,8 +50,6 @@ class _OperacionScreenState extends State<OperacionScreen> {
     super.dispose();
   }
 
-  /// Cambia el filtro y devuelve iluminado y alternancia de Listos a su
-  /// estado por defecto.
   void _cambiarFiltro(String filtro) {
     setState(() {
       _filtro = filtro;
@@ -77,8 +59,6 @@ class _OperacionScreenState extends State<OperacionScreen> {
     });
   }
 
-  /// Lleva a *Por entregar*, ilumina los pedidos programados de hoy que reservan
-  /// el sabor indicado y desplaza la pantalla hasta ellos.
   void _irAReservas({required bool puerco}) {
     final ids = context
         .read<PosController>()
@@ -107,37 +87,58 @@ class _OperacionScreenState extends State<OperacionScreen> {
     });
   }
 
-  /// Abre el modal para **Inicializar** el inventario del día (borrando ollas
-  /// y vendidos previos) o **Editar** manualmente las existencias actuales.
-  Future<void> _abrirDialogoInventario({required bool esInicializar}) async {
+  /// Abre el modal único **Ajustar inventario**, que permite elegir entre
+  /// editar existencias actuales o inicializar el día desde cero.
+  Future<void> _abrirDialogoAjustarInventario() async {
+    final c = context.colores;
     final controller = context.read<PosController>();
     final inv = controller.inventario;
 
-    int pListo = esInicializar ? 0 : inv.puercoCocidos;
-    int eListo = esInicializar ? 0 : inv.eloteCocidos;
-    int pCong = esInicializar ? 0 : inv.puercoCongelados;
-    int eCong = esInicializar ? 0 : inv.eloteCongelados;
+    bool esInicializar = false;
+    int pListo = inv.puercoCocidos;
+    int eListo = inv.eloteCocidos;
+    int pCong = inv.puercoCongelados;
+    int eCong = inv.eloteCongelados;
 
     final confirmar = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setS) => AlertDialog(
-          title: Text(
-            esInicializar ? 'Inicializar inventario' : 'Editar inventario',
-          ),
+          title: const Text('Ajustar inventario'),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (esInicializar)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: Text(
-                      'Reinicia el conteo del día desde cero y carga los tamales iniciales.',
-                      style: Theme.of(ctx).textTheme.bodySmall,
-                    ),
-                  ),
+                SegmentedButton<bool>(
+                  segments: const [
+                    ButtonSegment(value: false, label: Text('Editar')),
+                    ButtonSegment(value: true, label: Text('Inicializar')),
+                  ],
+                  selected: {esInicializar},
+                  onSelectionChanged: (s) => setS(() {
+                    esInicializar = s.first;
+                    if (esInicializar) {
+                      pListo = 0;
+                      eListo = 0;
+                      pCong = 0;
+                      eCong = 0;
+                    } else {
+                      pListo = inv.puercoCocidos;
+                      eListo = inv.eloteCocidos;
+                      pCong = inv.puercoCongelados;
+                      eCong = inv.eloteCongelados;
+                    }
+                  }),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  esInicializar
+                      ? 'Reinicia el conteo del día desde cero y carga los tamales iniciales.'
+                      : 'Corrige manualmente las existencias actuales sin reiniciar el día.',
+                  style: Theme.of(ctx).textTheme.bodySmall,
+                ),
+                const SizedBox(height: 14),
                 const Text(
                   'Listos (cocidos)',
                   style: TextStyle(fontWeight: FontWeight.w800),
@@ -181,40 +182,52 @@ class _OperacionScreenState extends State<OperacionScreen> {
             ),
             FilledButton(
               onPressed: () => Navigator.pop(ctx, true),
-              child: Text(esInicializar ? 'Inicializar' : 'Guardar cambios'),
+              child: Text(esInicializar ? 'Continuar' : 'Guardar cambios'),
             ),
           ],
         ),
       ),
     );
 
-    if (confirmar == true && mounted) {
-      if (esInicializar) {
-        controller.inicializarInventarioDia(
-          puercoCocidos: pListo,
-          eloteCocidos: eListo,
-          puercoCongelados: pCong,
-          eloteCongelados: eCong,
-        );
-      } else {
-        controller.editarInventarioExistencias(
-          puercoCocidos: pListo,
-          eloteCocidos: eListo,
-          puercoCongelados: pCong,
-          eloteCongelados: eCong,
-        );
-      }
+    if (confirmar != true || !mounted) return;
+
+    if (esInicializar) {
+      final seguro = await confirmarConEspera(
+        context,
+        titulo: 'Inicializar día desde cero',
+        mensaje:
+            'Se borrarán las ollas activas y los contadores vendidos de hoy '
+            'para iniciar con $pListo Puerco / $eListo Elote listos y '
+            '$pCong Puerco / $eCong Elote congelados.',
+        textoConfirmar: 'Sí, inicializar',
+        colorConfirmar: c.alerta,
+      );
+      if (!seguro || !mounted) return;
+
+      controller.inicializarInventarioDia(
+        puercoCocidos: pListo,
+        eloteCocidos: eListo,
+        puercoCongelados: pCong,
+        eloteCongelados: eCong,
+      );
+    } else {
+      controller.editarInventarioExistencias(
+        puercoCocidos: pListo,
+        eloteCocidos: eListo,
+        puercoCongelados: pCong,
+        eloteCongelados: eCong,
+      );
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colores;
     final p = context.watch<PosController>();
     final inv = p.inventario;
     final reservado = p.reservadoParaHoy;
     final hayReservas = reservado.puerco > 0 || reservado.elote > 0;
 
-    // Los cancelados salen de todas las categorías y viven en su propia ficha.
     final todos = p.pedidosVisiblesEnOperacion;
     final cancelados = todos.where((x) => x.cancelado).toList();
 
@@ -234,7 +247,7 @@ class _OperacionScreenState extends State<OperacionScreen> {
         ),
       ];
     } else if (_filtro == 'Por entregar') {
-      tarjetas = _agruparPorEntregar(pedidos);
+      tarjetas = _agruparPorEntregar(c, pedidos);
     } else {
       tarjetas = [
         for (final x in pedidos)
@@ -242,104 +255,101 @@ class _OperacionScreenState extends State<OperacionScreen> {
       ];
     }
 
-    // Columna dentro de un scroll (en vez de ListView) para que todas las
-    // secciones existan y se pueda desplazar hasta la lista de pedidos.
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           TituloMarcador(
-            'Tamales',
+            'Fogón',
             trailing: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
               decoration: BoxDecoration(
-                color: _colorActivo,
-                borderRadius: BorderRadius.circular(4),
+                color: c.completadoSuave,
+                borderRadius: BorderRadius.circular(8),
               ),
               child: Text(
                 DateFormat('dd/MM/yy').format(DateTime.now()),
-                style: const TextStyle(
+                style: TextStyle(
                   fontWeight: FontWeight.w700,
-                  decoration: TextDecoration.underline,
+                  color: c.completado,
                 ),
               ),
             ),
           ),
           const SizedBox(height: 12),
           const CarruselOllas(),
-          const SizedBox(height: 16),
+          const SizedBox(height: 18),
           TituloMarcador(
             'Inventario',
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextButton.icon(
-                  style: TextButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    visualDensity: VisualDensity.compact,
-                  ),
-                  onPressed: () =>
-                      _abrirDialogoInventario(esInicializar: false),
-                  icon: const Icon(Icons.edit_outlined, size: 16),
-                  label: const Text('Editar'),
-                ),
-                const SizedBox(width: 4),
-                FilledButton.tonalIcon(
-                  style: FilledButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    visualDensity: VisualDensity.compact,
-                  ),
-                  onPressed: () => _abrirDialogoInventario(esInicializar: true),
-                  icon: const Icon(Icons.restart_alt, size: 16),
-                  label: const Text('Inicializar'),
-                ),
-              ],
+            trailing: OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                visualDensity: VisualDensity.compact,
+              ),
+              onPressed: _abrirDialogoAjustarInventario,
+              icon: const Icon(Icons.tune, size: 16),
+              label: const Text('Ajustar'),
             ),
           ),
           const SizedBox(height: 8),
-          Table(
-            columnWidths: const {0: FlexColumnWidth(1.4)},
-            children: [
-              const TableRow(
-                children: [
-                  SizedBox(),
-                  Padding(
-                    padding: EdgeInsets.symmetric(vertical: 4),
-                    child: Text(
-                      'Puerco',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontWeight: FontWeight.w700),
-                    ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: c.tarjeta,
+              border: Border.all(color: c.borde),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Table(
+              columnWidths: const {0: FlexColumnWidth(1.4)},
+              defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+              children: [
+                TableRow(
+                  decoration: BoxDecoration(
+                    border: Border(bottom: BorderSide(color: c.borde)),
                   ),
-                  Padding(
-                    padding: EdgeInsets.symmetric(vertical: 4),
-                    child: Text(
-                      'Elote',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontWeight: FontWeight.w700),
+                  children: const [
+                    SizedBox(),
+                    Padding(
+                      padding: EdgeInsets.only(bottom: 8),
+                      child: Text(
+                        'Puerco',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
                     ),
-                  ),
-                ],
-              ),
-              _filaListos(inv.puercoCocidos, inv.eloteCocidos, reservado),
-              _construirFilaInventario(
-                etiqueta: 'Cociéndose',
-                valorPuerco: inv.puercoCociendose,
-                valorElote: inv.eloteCociendose,
-              ),
-              _construirFilaInventario(
-                etiqueta: 'Congelados',
-                valorPuerco: inv.puercoCongelados,
-                valorElote: inv.eloteCongelados,
-              ),
-              _construirFilaInventario(
-                etiqueta: 'Total',
-                valorPuerco: inv.totalPuercoDisponible,
-                valorElote: inv.totalEloteDisponible,
-                esTotal: true,
-              ),
-            ],
+                    Padding(
+                      padding: EdgeInsets.only(bottom: 8),
+                      child: Text(
+                        'Elote',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ],
+                ),
+                _filaListos(c, inv.puercoCocidos, inv.eloteCocidos, reservado),
+                _construirFilaInventario(
+                  c: c,
+                  etiqueta: 'Cociéndose',
+                  valorPuerco: inv.puercoCociendose,
+                  valorElote: inv.eloteCociendose,
+                ),
+                _construirFilaInventario(
+                  c: c,
+                  etiqueta: 'Congelados',
+                  valorPuerco: inv.puercoCongelados,
+                  valorElote: inv.eloteCongelados,
+                ),
+                _construirFilaInventario(
+                  c: c,
+                  etiqueta: 'Total',
+                  valorPuerco: inv.totalPuercoDisponible,
+                  valorElote: inv.totalEloteDisponible,
+                  esTotal: true,
+                ),
+              ],
+            ),
           ),
           if (hayReservas)
             Padding(
@@ -350,7 +360,7 @@ class _OperacionScreenState extends State<OperacionScreen> {
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 18),
           TituloMarcador('Pedidos', key: _keyPedidos),
           const SizedBox(height: 8),
           TextField(
@@ -373,10 +383,9 @@ class _OperacionScreenState extends State<OperacionScreen> {
                 ChoiceChip(
                   label: Text(f),
                   selected: _filtro == f,
-                  selectedColor: _colorActivo,
+                  selectedColor: c.completadoSuave,
                   onSelected: (_) => _cambiarFiltro(f),
                 ),
-              // Ficha compacta: solo aparece si hay pedidos cancelados.
               BotonCancelados(cancelados: cancelados),
             ],
           ),
@@ -387,13 +396,7 @@ class _OperacionScreenState extends State<OperacionScreen> {
     );
   }
 
-  /// Separa los pedidos pendientes en dos grupos con encabezado:
-  ///
-  /// 1. **Inmediatos** (sin hora programada), del más antiguo al más reciente,
-  ///    porque el cliente está esperando.
-  /// 2. **Programados**, en orden de hora de entrega. Los que ya pasaron de
-  ///    hora se marcan "Atrasado" en su tarjeta.
-  List<Widget> _agruparPorEntregar(List<Pedido> pedidos) {
+  List<Widget> _agruparPorEntregar(FogonColores c, List<Pedido> pedidos) {
     final inmediatos = pedidos.where((x) => x.horaEntrega == null).toList()
       ..sort((a, b) => a.horaRegistro.compareTo(b.horaRegistro));
     final programados = pedidos.where((x) => x.horaEntrega != null).toList()
@@ -405,7 +408,7 @@ class _OperacionScreenState extends State<OperacionScreen> {
           icono: Icons.bolt,
           titulo: 'Inmediatos',
           cantidad: inmediatos.length,
-          color: Colors.amber.shade900,
+          color: c.acento,
         ),
         for (final x in inmediatos)
           TarjetaPedido(pedido: x, resaltado: _resaltados.contains(x.id)),
@@ -416,7 +419,7 @@ class _OperacionScreenState extends State<OperacionScreen> {
           icono: Icons.schedule,
           titulo: 'Programados',
           cantidad: programados.length,
-          color: Colors.indigo.shade700,
+          color: c.tinta,
         ),
         for (final x in programados)
           TarjetaPedido(pedido: x, resaltado: _resaltados.contains(x.id)),
@@ -424,7 +427,6 @@ class _OperacionScreenState extends State<OperacionScreen> {
     ];
   }
 
-  /// Encabezado de grupo con ícono, título, conteo y una línea que se extiende.
   Widget _encabezadoGrupo({
     Key? clave,
     required IconData icono,
@@ -444,27 +446,31 @@ class _OperacionScreenState extends State<OperacionScreen> {
             style: TextStyle(fontWeight: FontWeight.w800, color: color),
           ),
           const SizedBox(width: 8),
-          Expanded(child: Divider(color: color.withAlpha(90), height: 1)),
+          Expanded(child: Divider(color: color.withAlpha(80), height: 1)),
         ],
       ),
     );
   }
 
-  /// Fila Listos: cada celda muestra `N [-R]` si hay reservas.
   TableRow _filaListos(
+    FogonColores c,
     int puerco,
     int elote,
     ({int puerco, int elote}) reservado,
   ) {
     return TableRow(
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: c.borde)),
+      ),
       children: [
         const Padding(
-          padding: EdgeInsets.symmetric(vertical: 6),
+          padding: EdgeInsets.symmetric(vertical: 8),
           child: Text('Listos'),
         ),
         Padding(
-          padding: const EdgeInsets.symmetric(vertical: 3),
+          padding: const EdgeInsets.symmetric(vertical: 4),
           child: _celdaListos(
+            c: c,
             listos: puerco,
             reserva: reservado.puerco,
             verLibres: _verLibresPuerco,
@@ -474,8 +480,9 @@ class _OperacionScreenState extends State<OperacionScreen> {
           ),
         ),
         Padding(
-          padding: const EdgeInsets.symmetric(vertical: 3),
+          padding: const EdgeInsets.symmetric(vertical: 4),
           child: _celdaListos(
+            c: c,
             listos: elote,
             reserva: reservado.elote,
             verLibres: _verLibresElote,
@@ -488,12 +495,8 @@ class _OperacionScreenState extends State<OperacionScreen> {
     );
   }
 
-  /// Celda de Listos de un sabor.
-  ///
-  /// Sin reservas es un número normal. Con reservas muestra `N [-R]`: tocarla
-  /// ejecuta [onIr] y mantenerla presionada ejecuta [onAlternar], que cambia a
-  /// los tamales realmente libres (`N - R`, en rojo si faltan).
   Widget _celdaListos({
+    required FogonColores c,
     required int listos,
     required int reserva,
     required bool verLibres,
@@ -517,9 +520,7 @@ class _OperacionScreenState extends State<OperacionScreen> {
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontWeight: FontWeight.w800,
-                  color: libres < 0
-                      ? Colors.red.shade700
-                      : Colors.green.shade700,
+                  color: libres < 0 ? c.alerta : c.completado,
                 ),
               )
             : Row(
@@ -536,8 +537,10 @@ class _OperacionScreenState extends State<OperacionScreen> {
                           vertical: 1,
                         ),
                         decoration: BoxDecoration(
-                          color: Colors.orange.shade50,
-                          border: Border.all(color: Colors.orange.shade300),
+                          color: c.acentoSuave,
+                          border: Border.all(
+                            color: c.acento.withValues(alpha: 0.45),
+                          ),
                           borderRadius: BorderRadius.circular(10),
                         ),
                         child: Text(
@@ -545,7 +548,7 @@ class _OperacionScreenState extends State<OperacionScreen> {
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
-                            color: Colors.orange.shade900,
+                            color: c.acento,
                           ),
                         ),
                       ),
@@ -558,6 +561,7 @@ class _OperacionScreenState extends State<OperacionScreen> {
   }
 
   TableRow _construirFilaInventario({
+    required FogonColores c,
     required String etiqueta,
     required int valorPuerco,
     required int valorElote,
@@ -569,13 +573,15 @@ class _OperacionScreenState extends State<OperacionScreen> {
 
     return TableRow(
       decoration: esTotal
-          ? const BoxDecoration(
-              border: Border(top: BorderSide(color: Colors.black45)),
+          ? BoxDecoration(
+              border: Border(top: BorderSide(color: c.bordeFuerte)),
             )
-          : null,
+          : BoxDecoration(
+              border: Border(bottom: BorderSide(color: c.borde)),
+            ),
       children: [
         Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
+          padding: const EdgeInsets.symmetric(vertical: 8),
           child: Text(
             etiqueta,
             style: TextStyle(

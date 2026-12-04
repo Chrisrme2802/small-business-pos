@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:flutter_svg/flutter_svg.dart';
+import 'package:intl/intl.dart';
 
 import 'controllers/pos_controller.dart';
 import 'services/notificaciones_service.dart';
@@ -10,7 +12,8 @@ import 'screens/operacion_screen.dart';
 import 'screens/resumen_screen.dart';
 import 'screens/tomar_pedido_screen.dart';
 import 'screens/login_screen.dart';
-import 'widgets/titulo_marcador.dart';
+import 'theme/fogon_colores.dart';
+import 'theme/fogon_tema.dart';
 
 /// Variables de entorno
 const _supabaseUrl = String.fromEnvironment('SUPABASE_URL');
@@ -44,13 +47,11 @@ class TamalesApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Tamales POS',
+      title: 'Fogón',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-        colorSchemeSeed: colorMarcador,
-        scaffoldBackgroundColor: Colors.white,
-      ),
+      theme: FogonTema.claro(),
+      darkTheme: FogonTema.oscuro(),
+      themeMode: ThemeMode.light, // el modo oscuro se activa en el paso 8
       home: !logueado
           ? const LoginScreen()
           : Consumer<PosController>(
@@ -89,38 +90,28 @@ class _PantallaCarga extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colores;
+    final esOscuro = Theme.of(context).brightness == Brightness.dark;
+
     return Scaffold(
-      backgroundColor: const Color(0xFFFFFBEF),
+      backgroundColor: c.fondo,
       body: Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: const Color(0xFFD9F99D),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: Colors.black87, width: 1.5),
-              ),
-              child: const Icon(
-                Icons.soup_kitchen,
-                size: 56,
-                color: Colors.black87,
-              ),
+            SvgPicture.asset(
+              esOscuro
+                  ? 'assets/brand/fogon_logo_oscuro.svg'
+                  : 'assets/brand/fogon_logo.svg',
+              height: 140,
             ),
-            const SizedBox(height: 20),
-            Text(
-              'Tamales POS',
-              style: Theme.of(context).textTheme.headlineSmall
-                  ?.copyWith(fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 24),
             Text(
               'Sincronizando inventario y pedidos...',
               style: Theme.of(context).textTheme.bodyMedium
-                  ?.copyWith(color: Colors.black54),
+                  ?.copyWith(color: c.tintaSuave),
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 20),
             const SizedBox(
               width: 180,
               child: LinearProgressIndicator(
@@ -134,10 +125,6 @@ class _PantallaCarga extends StatelessWidget {
   }
 }
 
-/// Contenedor principal con barra de navegación inferior de 3 pestañas.
-///
-/// En pantallas de escritorio restringe el ancho máximo a `480 px` para
-/// mantener las proporciones móviles diseñadas para operación con una mano.
 class Shell extends StatefulWidget {
   /// Crea una instancia de [Shell].
   const Shell({super.key});
@@ -149,12 +136,6 @@ class Shell extends StatefulWidget {
 class _ShellState extends State<Shell> {
   /// Índice de la pestaña actualmente visible (`0` Negocio, `1` Pedido, `2` Resumen).
   int _i = 0;
-
-  /// Títulos mostrados en la barra superior según la pestaña activa.
-  static const List<String> _titulos = ['Negocio', 'Tomar pedido', 'Resumen'];
-
-  /// Color resaltador usado en el indicador de la barra de navegación inferior.
-  static const Color _colorActivo = Color(0xFFD9F99D);
 
   /// Abre un diálogo modal para editar las tarifas vigentes de público y tienda.
   Future<void> _ajustes() async {
@@ -241,25 +222,71 @@ class _ShellState extends State<Shell> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colores;
+    final esOscuro = Theme.of(context).brightness == Brightness.dark;
     final error = context.watch<PosController>().errorConexion;
+    final fechaHoy = DateFormat('dd/MM/yy', 'es_MX').format(DateTime.now());
+
     return Scaffold(
-      backgroundColor: const Color(0xFFEDEDED),
+      backgroundColor: c.fondo,
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 480),
           child: Scaffold(
             appBar: AppBar(
-              backgroundColor: esProduccion
-                  ? Colors.white
-                  : Colors.red.shade100,
-              surfaceTintColor: Colors.transparent,
-              title: Text(
-                esProduccion ? _titulos[_i] : '${_titulos[_i]} · PRUEBAS',
+              backgroundColor: esProduccion ? null : c.alertaSuave,
+              centerTitle: true,
+              leadingWidth: 96,
+              leading: Padding(
+                padding: const EdgeInsets.only(left: 16),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    fechaHoy,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: c.tintaSuave,
+                    ),
+                  ),
+                ),
+              ),
+              title: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SvgPicture.asset(
+                    esOscuro
+                        ? 'assets/brand/fogon_wordmark_crema.svg'
+                        : 'assets/brand/fogon_wordmark.svg',
+                    height: 26,
+                  ),
+                  if (!esProduccion) ...[
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: c.alerta,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: Text(
+                        'DEV',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                          color: c.sobreFuerte,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
               ),
               actions: [
                 IconButton(
                   tooltip: 'Ajustes',
-                  icon: const Icon(Icons.settings),
+                  icon: const Icon(Icons.settings_outlined),
                   onPressed: _ajustes,
                 ),
                 IconButton(
@@ -296,17 +323,16 @@ class _ShellState extends State<Shell> {
             ),
             bottomNavigationBar: NavigationBar(
               selectedIndex: _i,
-              indicatorColor: _colorActivo,
               onDestinationSelected: (v) => setState(() => _i = v),
               destinations: const [
                 NavigationDestination(
-                  icon: Icon(Icons.soup_kitchen_outlined),
-                  selectedIcon: Icon(Icons.soup_kitchen),
+                  icon: Icon(Icons.local_fire_department_outlined),
+                  selectedIcon: Icon(Icons.local_fire_department),
                   label: 'Negocio',
                 ),
                 NavigationDestination(
-                  icon: Icon(Icons.edit_note_outlined),
-                  selectedIcon: Icon(Icons.edit_note),
+                  icon: Icon(Icons.receipt_long_outlined),
+                  selectedIcon: Icon(Icons.receipt_long),
                   label: 'Pedido',
                 ),
                 NavigationDestination(

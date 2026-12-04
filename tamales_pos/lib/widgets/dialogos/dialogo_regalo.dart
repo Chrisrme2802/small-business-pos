@@ -6,9 +6,6 @@ import '../../models/pedido.dart';
 import '../stepper_cantidad.dart';
 
 /// Abre el registro rápido de un **regalo**: solo piezas y motivo.
-///
-/// No pide tarifa ni precios: el pedido se crea con precios en cero, ya
-/// marcado como pagado (nunca queda por cobrar) y pendiente de entregar.
 Future<void> mostrarDialogoRegalo(BuildContext context) {
   return showDialog<void>(
     context: context,
@@ -24,7 +21,6 @@ class _DialogoRegalo extends StatefulWidget {
 }
 
 class _DialogoRegaloState extends State<_DialogoRegalo> {
-  /// Motivos predefinidos; el último permite escribir uno propio.
   static const _motivos = ['Tienda', 'Cliente', 'Familia', 'Personalizado'];
 
   final _nombre = TextEditingController();
@@ -104,7 +100,6 @@ class _DialogoRegaloState extends State<_DialogoRegalo> {
                   ChoiceChip(
                     label: Text(m),
                     selected: _motivo == m,
-                    selectedColor: const Color(0xFFD1C4E9),
                     onSelected: (_) => setState(() => _motivo = m),
                   ),
               ],

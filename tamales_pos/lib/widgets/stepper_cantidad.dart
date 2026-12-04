@@ -1,27 +1,16 @@
 import 'package:flutter/material.dart';
 
+import '../theme/fogon_colores.dart';
+
 /// Control táctil con botones circulares (`IconButton.filledTonal`) y un
 /// número central tocable para escribir cualquier cantidad exacta a mano.
-///
-/// Cuando [mostrarBotonesDeCinco] es `true` (por ejemplo en inventario u ollas),
-/// añade botones secundarios de `-5` y `+5` a los extremos.
 class StepperCantidad extends StatelessWidget {
-  /// Etiqueta opcional mostrada encima del control (`null` para modo compacto en fila).
   final String? etiqueta;
-
-  /// Valor numérico actual.
   final int valor;
-
-  /// Límite máximo permitido (por defecto `9999`).
   final int maximo;
-
-  /// Muestra botones extra `-5` y `+5` a los lados de los círculos `-` y `+`.
   final bool mostrarBotonesDeCinco;
-
-  /// Callback disparado con el nuevo valor validado (`0 <= nuevo <= maximo`).
   final ValueChanged<int> onChanged;
 
-  /// Crea una instancia de [StepperCantidad].
   const StepperCantidad({
     super.key,
     this.etiqueta,
@@ -31,7 +20,6 @@ class StepperCantidad extends StatelessWidget {
     this.mostrarBotonesDeCinco = true,
   });
 
-  /// Abre un diálogo modal con ciclo de vida propio para capturar una cifra exacta.
   Future<void> _editarManualmente(BuildContext context) async {
     final nuevoValor = await showDialog<int>(
       context: context,
@@ -48,6 +36,7 @@ class StepperCantidad extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colores;
     final control = Row(
       mainAxisSize: etiqueta == null ? MainAxisSize.min : MainAxisSize.max,
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -76,7 +65,7 @@ class StepperCantidad extends StatelessWidget {
             constraints: const BoxConstraints(minWidth: 52),
             padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 8),
             decoration: BoxDecoration(
-              color: Colors.black.withValues(alpha: 0.04),
+              color: c.tinta.withValues(alpha: 0.06),
               borderRadius: BorderRadius.circular(10),
             ),
             child: Text(
@@ -128,8 +117,6 @@ class StepperCantidad extends StatelessWidget {
   }
 }
 
-/// Diálogo privado que gestiona y libera su propio [TextEditingController]
-/// únicamente cuando la animación de cierre ha finalizado.
 class _DialogoCantidadExacta extends StatefulWidget {
   final String titulo;
   final int valorInicial;
