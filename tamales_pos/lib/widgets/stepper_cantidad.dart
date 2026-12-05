@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/fogon_colores.dart';
+import '../services/feedback_service.dart';
 
 /// Control táctil con botones circulares y un número central tocable para
 /// escribir cualquier cantidad exacta a mano.
@@ -40,6 +41,11 @@ class StepperCantidad extends StatelessWidget {
     final puedeRestar = valor > 0;
     final puedeSumar = valor < maximo;
 
+    void cambiar(int nuevo) {
+      FeedbackService.toque();
+      onChanged(nuevo.clamp(0, maximo));
+    }
+
     final estiloBoton = IconButton.styleFrom(
       backgroundColor: c.completado,
       foregroundColor: c.sobreFuerte,
@@ -56,7 +62,7 @@ class StepperCantidad extends StatelessWidget {
             style: estiloBoton,
             visualDensity: VisualDensity.compact,
             onPressed: puedeRestar
-                ? () => onChanged((valor - 5).clamp(0, maximo))
+                ? () => cambiar((valor - 5).clamp(0, maximo))
                 : null,
             icon: Text(
               '-5',
@@ -72,7 +78,7 @@ class StepperCantidad extends StatelessWidget {
         IconButton(
           style: estiloBoton,
           onPressed: puedeRestar
-              ? () => onChanged((valor - 1).clamp(0, maximo))
+              ? () => cambiar((valor - 1).clamp(0, maximo))
               : null,
           icon: const Icon(Icons.remove),
         ),
@@ -101,7 +107,7 @@ class StepperCantidad extends StatelessWidget {
         IconButton(
           style: estiloBoton,
           onPressed: puedeSumar
-              ? () => onChanged((valor + 1).clamp(0, maximo))
+              ? () => cambiar((valor + 1).clamp(0, maximo))
               : null,
           icon: const Icon(Icons.add),
         ),
@@ -110,7 +116,7 @@ class StepperCantidad extends StatelessWidget {
             style: estiloBoton,
             visualDensity: VisualDensity.compact,
             onPressed: puedeSumar
-                ? () => onChanged((valor + 5).clamp(0, maximo))
+                ? () => cambiar((valor + 5).clamp(0, maximo))
                 : null,
             icon: Text(
               '+5',

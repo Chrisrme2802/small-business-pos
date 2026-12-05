@@ -6,6 +6,7 @@ import '../../models/pedido.dart';
 import '../../theme/fogon_colores.dart';
 import '../titulo_marcador.dart';
 import 'confirmar_con_espera.dart';
+import '../../services/feedback_service.dart';
 
 /// Flujo para fijar, cambiar o quitar el **precio especial** de un pedido.
 Future<void> mostrarPrecioEspecial(BuildContext context, Pedido pedido) async {
@@ -31,7 +32,12 @@ Future<void> mostrarPrecioEspecial(BuildContext context, Pedido pedido) async {
     );
     if (!ok) return;
     final error = controller.fijarPrecioEspecial(pedido.id, null);
-    if (error != null) messenger.showSnackBar(SnackBar(content: Text(error)));
+    if (error != null) {
+      FeedbackService.error();
+      messenger.showSnackBar(SnackBar(content: Text(error)));
+    } else {
+      FeedbackService.exito();
+    }
     return;
   }
 

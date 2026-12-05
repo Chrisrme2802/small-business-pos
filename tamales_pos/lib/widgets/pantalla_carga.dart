@@ -4,6 +4,7 @@ import 'package:lottie/lottie.dart';
 
 import '../theme/fogon_colores.dart';
 import '../theme/fogon_lottie_tema.dart';
+import '../services/feedback_service.dart';
 
 /// Pantalla de carga inicial con anillo circular de progreso y animación
 /// Lottie de la fogata (loop `idle` mientras carga y `complete` al terminar).
@@ -63,6 +64,7 @@ class _PantallaCargaState extends State<PantallaCarga>
 
     // Arranca el bucle continuo de la llama (frames 0 -> 84).
     _lottieCtrl.repeat(min: 0.0, max: _limiteIdle);
+    FeedbackService.iniciarCrepitarFogata();
 
     if (widget.datosListos) {
       _progresoCtrl.forward(from: 0.0);
@@ -93,6 +95,7 @@ class _PantallaCargaState extends State<PantallaCarga>
 
       // Dispara el halo y el segmento `complete` (frames 84 -> 114).
       _haloCtrl.forward(from: 0.0);
+      FeedbackService.popCarga();
       await _lottieCtrl.animateTo(
         1.0,
         duration: const Duration(milliseconds: 900),
@@ -108,6 +111,7 @@ class _PantallaCargaState extends State<PantallaCarga>
 
   @override
   void dispose() {
+    FeedbackService.detenerCrepitarFogata();
     _progresoCtrl.dispose();
     _lottieCtrl.dispose();
     _haloCtrl.dispose();

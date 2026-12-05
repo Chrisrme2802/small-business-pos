@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../controllers/pos_controller.dart';
 import '../../models/pedido.dart';
 import '../stepper_cantidad.dart';
+import '../../services/feedback_service.dart';
 
 /// Abre el editor de un pedido **que aún no se ha entregado ni cobrado**.
 ///
@@ -85,7 +86,12 @@ class _DialogoEditarPedidoState extends State<_DialogoEditarPedido> {
     );
 
     navigator.pop();
-    if (error != null) messenger.showSnackBar(SnackBar(content: Text(error)));
+    if (error != null) {
+      FeedbackService.error();
+      messenger.showSnackBar(SnackBar(content: Text(error)));
+    } else {
+      FeedbackService.exito();
+    }
   }
 
   @override

@@ -12,6 +12,7 @@ import '../widgets/dialogos/confirmar_con_espera.dart';
 import '../widgets/stepper_cantidad.dart';
 import '../widgets/tarjeta_pedido.dart';
 import '../widgets/titulo_marcador.dart';
+import '../services/feedback_service.dart';
 
 /// Pantalla principal de operación diaria del punto de venta (Pestaña 1).
 class OperacionScreen extends StatefulWidget {
@@ -56,6 +57,7 @@ class _OperacionScreenState extends State<OperacionScreen> {
       _verLibresPuerco = false;
       _verLibresElote = false;
     });
+    FeedbackService.toque();
   }
 
   void _irAReservas({required bool puerco}) {
@@ -117,20 +119,23 @@ class _OperacionScreenState extends State<OperacionScreen> {
                       ButtonSegment(value: true, label: Text('Inicializar')),
                     ],
                     selected: {esInicializar},
-                    onSelectionChanged: (s) => setS(() {
-                      esInicializar = s.first;
-                      if (esInicializar) {
-                        pListo = 0;
-                        eListo = 0;
-                        pCong = 0;
-                        eCong = 0;
-                      } else {
-                        pListo = inv.puercoCocidos;
-                        eListo = inv.eloteCocidos;
-                        pCong = inv.puercoCongelados;
-                        eCong = inv.eloteCongelados;
-                      }
-                    }),
+                    onSelectionChanged: (s) {
+                      FeedbackService.toque();
+                      setS(() {
+                        esInicializar = s.first;
+                        if (esInicializar) {
+                          pListo = 0;
+                          eListo = 0;
+                          pCong = 0;
+                          eCong = 0;
+                        } else {
+                          pListo = inv.puercoCocidos;
+                          eListo = inv.eloteCocidos;
+                          pCong = inv.puercoCongelados;
+                          eCong = inv.eloteCongelados;
+                        }
+                      });
+                    },
                   ),
                   const SizedBox(height: 12),
                   SizedBox(
@@ -193,9 +198,7 @@ class _OperacionScreenState extends State<OperacionScreen> {
                     )
                   : null,
               onPressed: () => Navigator.pop(ctx, true),
-              child: Text(
-                esInicializar ? 'Inicializar día' : 'Guardar cambios',
-              ),
+              child: Text('Guardar cambios'),
             ),
           ],
         ),
@@ -217,6 +220,7 @@ class _OperacionScreenState extends State<OperacionScreen> {
       );
       if (!seguro || !mounted) return;
 
+      FeedbackService.logro();
       controller.inicializarInventarioDia(
         puercoCocidos: pListo,
         eloteCocidos: eListo,
@@ -224,6 +228,7 @@ class _OperacionScreenState extends State<OperacionScreen> {
         eloteCongelados: eCong,
       );
     } else {
+      FeedbackService.exito();
       controller.editarInventarioExistencias(
         puercoCocidos: pListo,
         eloteCocidos: eListo,
@@ -505,8 +510,14 @@ class _OperacionScreenState extends State<OperacionScreen> {
 
     return InkWell(
       borderRadius: BorderRadius.circular(10),
-      onTap: onIr,
-      onLongPress: onAlternar,
+      onTap: () {
+        FeedbackService.toque();
+        onIr();
+      },
+      onLongPress: () {
+        FeedbackService.toque();
+        onAlternar();
+      },
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 2),
         child: verLibres

@@ -7,7 +7,7 @@ import 'package:intl/intl.dart';
 
 import 'controllers/pos_controller.dart';
 import 'services/notificaciones_service.dart';
-import 'services/preferencias_tema.dart';
+import 'services/preferencias_app.dart';
 import 'models/configuracion_precios.dart';
 import 'screens/operacion_screen.dart';
 import 'screens/resumen_screen.dart';
@@ -17,6 +17,7 @@ import 'theme/fogon_colores.dart';
 import 'theme/fogon_tema.dart';
 import 'widgets/switch_tema.dart';
 import 'widgets/pantalla_carga.dart';
+import 'services/feedback_service.dart';
 
 /// Variables de entorno
 const _supabaseUrl = String.fromEnvironment('SUPABASE_URL');
@@ -31,7 +32,7 @@ final ValueNotifier<ThemeMode> temaActual = ValueNotifier(ThemeMode.light);
 Future<void> alternarTema(bool oscuro) async {
   final nuevoModo = oscuro ? ThemeMode.dark : ThemeMode.light;
   temaActual.value = nuevoModo;
-  await PreferenciasTema.guardar(nuevoModo);
+  await PreferenciasApp.guardar(nuevoModo);
 }
 
 /// Variables de la app DEV
@@ -46,7 +47,8 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await initializeDateFormatting('es_MX');
 
-  temaActual.value = await PreferenciasTema.cargar();
+  temaActual.value = await PreferenciasApp.cargar();
+  await FeedbackService.inicializar();
 
   assert(_supabaseUrl.isNotEmpty, 'Falta --dart-define-from-file=env/dev.json');
 
@@ -214,6 +216,51 @@ class _ShellState extends State<Shell> {
                   );
                 },
               ),
+              const SizedBox(height: 12),
+              ValueListenableBuilder<double>(
+                valueListenable: FeedbackService.volumen,
+                builder: (_, vol, _) {
+                  final silenciado = vol <= 0.0;
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            silenciado
+                                ? Icons.volume_off_outlined
+                                : Icons.volume_up_outlined,
+                            size: 20,
+                          ),
+                          const SizedBox(width: 8),
+                          const Expanded(
+                            child: Text(
+                              'Efectos de sonido',
+                              style: TextStyle(fontWeight: FontWeight.w800),
+                            ),
+                          ),
+                          Text(
+                            silenciado
+                                ? 'Silenciado'
+                                : '${(vol * 100).round()}%',
+                            style: Theme.of(ctx).textTheme.bodySmall,
+                          ),
+                        ],
+                      ),
+                      Slider(
+                        value: vol,
+                        min: 0.0,
+                        max: 1.0,
+                        divisions: 10,
+                        onChanged: (v) => FeedbackService.cambiarVolumen(v),
+                        onChangeEnd: (v) {
+                          if (v > 0) FeedbackService.exito();
+                        },
+                      ),
+                    ],
+                  );
+                },
+              ),
             ],
           ),
         ),
@@ -367,7 +414,10 @@ class _ShellState extends State<Shell> {
             ),
             bottomNavigationBar: NavigationBar(
               selectedIndex: _i,
-              onDestinationSelected: (v) => setState(() => _i = v),
+              onDestinationSelected: (v) {
+                if (v != _i) FeedbackService.toque();
+                setState(() => _i = v);
+              },
               destinations: const [
                 NavigationDestination(
                   icon: Icon(Icons.local_fire_department_outlined),

@@ -10,6 +10,7 @@ import '../widgets/stepper_cantidad.dart';
 import '../widgets/tarjeta_ticket.dart';
 import '../widgets/titulo_marcador.dart';
 import '../widgets/icono_regalo.dart';
+import '../services/feedback_service.dart';
 
 /// Pantalla de captura rápida de pedidos y generación de ticket (Pestaña 2).
 class TomarPedidoScreen extends StatefulWidget {
@@ -58,6 +59,7 @@ class _TomarPedidoScreenState extends State<TomarPedidoScreen> {
       context: context,
       initialTime: _hora ?? TimeOfDay.now(),
     );
+    FeedbackService.toque();
     if (t != null) setState(() => _hora = t);
   }
 
@@ -72,6 +74,7 @@ class _TomarPedidoScreenState extends State<TomarPedidoScreen> {
       firstDate: hoySinHora.subtract(const Duration(days: _diasAtras)),
       lastDate: hoySinHora,
     );
+    FeedbackService.toque();
     if (d != null) {
       setState(() {
         if (_mismoDia(d, hoySinHora)) {
@@ -120,6 +123,7 @@ class _TomarPedidoScreenState extends State<TomarPedidoScreen> {
       pagado: esOtroDia && _yaCobrado,
       historico: esOtroDia,
     );
+    FeedbackService.exito();
     setState(() => _creado = pedido);
   }
 
@@ -232,8 +236,10 @@ class _TomarPedidoScreenState extends State<TomarPedidoScreen> {
                           ),
                         ],
                         selected: {_tarifa},
-                        onSelectionChanged: (s) =>
-                            setState(() => _tarifa = s.first),
+                        onSelectionChanged: (s) {
+                          FeedbackService.toque();
+                          setState(() => _tarifa = s.first);
+                        },
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -315,7 +321,10 @@ class _TomarPedidoScreenState extends State<TomarPedidoScreen> {
                             showCheckmark: false,
                             selectedColor: c.completadoSuave,
                             visualDensity: VisualDensity.compact,
-                            onSelected: (v) => setState(() => _yaEntregado = v),
+                            onSelected: (v) {
+                              FeedbackService.toque();
+                              setState(() => _yaEntregado = v);
+                            },
                           ),
                           FilterChip(
                             avatar: const Icon(
@@ -327,7 +336,10 @@ class _TomarPedidoScreenState extends State<TomarPedidoScreen> {
                             showCheckmark: false,
                             selectedColor: c.completadoSuave,
                             visualDensity: VisualDensity.compact,
-                            onSelected: (v) => setState(() => _yaCobrado = v),
+                            onSelected: (v) {
+                              FeedbackService.toque();
+                              setState(() => _yaCobrado = v);
+                            },
                           ),
                         ],
                       ),

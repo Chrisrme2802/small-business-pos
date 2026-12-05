@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 import '../controllers/pos_controller.dart';
 import '../models/olla_coccion.dart';
 import '../theme/fogon_colores.dart';
+import '../services/feedback_service.dart';
 import 'stepper_cantidad.dart';
 
 /// Carrusel deslizable de vaporeras activas con temporizador en tiempo real,
@@ -25,11 +26,31 @@ class _CarruselOllasState extends State<CarruselOllas> {
   int _actual = 0;
   Timer? _timer;
 
+  /// Guarda los IDs de ollas que ya sonaron al terminar para no repetir el audio cada segundo.
+  final Set<String> _ollasYaAvisadas = {};
+
   @override
   void initState() {
     super.initState();
+
+    // 1. Registra las ollas que ya estaban listas al abrir la pantalla para que no suenen de golpe.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      for (final o in context.read<PosController>().inventario.ollasActivas) {
+        if (o.estaLista) _ollasYaAvisadas.add(o.id);
+      }
+    });
+
+    // 2. Cada segundo revisa si alguna olla acaba de terminar y dispara `olla_lista.ogg`.
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) setState(() {});
+      if (!mounted) return;
+      final ollas = context.read<PosController>().inventario.ollasActivas;
+      for (final o in ollas) {
+        if (o.estaLista && _ollasYaAvisadas.add(o.id)) {
+          FeedbackService.logro(); // SONIDO: olla lista
+        }
+      }
+      setState(() {});
     });
   }
 
@@ -61,6 +82,7 @@ class _CarruselOllasState extends State<CarruselOllas> {
     final maxElote = inv.eloteCongelados;
 
     if (maxPuerco <= 0 && maxElote <= 0) {
+      FeedbackService.error(); // SONIDO: error por falta de congelados
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
@@ -119,15 +141,21 @@ class _CarruselOllasState extends State<CarruselOllas> {
                         ChoiceChip(
                           label: Text('$m min'),
                           selected: !esCustom && minutos == m,
-                          onSelected: (_) => setS(() {
-                            esCustom = false;
-                            minutos = m;
-                          }),
+                          onSelected: (_) {
+                            FeedbackService.toque(); // SONIDO/HÁPTICA: toque ligero
+                            setS(() {
+                              esCustom = false;
+                              minutos = m;
+                            });
+                          },
                         ),
                       ChoiceChip(
                         label: const Text('Custom'),
                         selected: esCustom,
-                        onSelected: (_) => setS(() => esCustom = true),
+                        onSelected: (_) {
+                          FeedbackService.toque(); // SONIDO/HÁPTICA: toque ligero
+                          setS(() => esCustom = true);
+                        },
                       ),
                     ],
                   ),
@@ -172,6 +200,7 @@ class _CarruselOllasState extends State<CarruselOllas> {
     customCtrl.dispose();
 
     if (ok == true && mounted && minutosElegidos > 0) {
+      FeedbackService.exito(); // SONIDO: olla puesta al fuego
       context.read<PosController>().ponerOlla(
         puerco: puerco,
         elote: elote,
@@ -240,7 +269,10 @@ class _CarruselOllasState extends State<CarruselOllas> {
           child: PageView.builder(
             controller: _page,
             itemCount: ollas.length,
-            onPageChanged: (i) => setState(() => _actual = i),
+            onPageChanged: (i) {
+              FeedbackService.toque(); // SONIDO/HÁPTICA: deslizar carrusel
+              setState(() => _actual = i);
+            },
             itemBuilder: (_, i) {
               final o = ollas[i];
               final restante = o.tiempoRestante;
@@ -289,7 +321,11 @@ class _CarruselOllasState extends State<CarruselOllas> {
                                 padding: EdgeInsets.zero,
                                 visualDensity: VisualDensity.compact,
                               ),
-                              onPressed: () => p.sacarOlla(o.id),
+                              onPressed: () {
+                                _ollasYaAvisadas.remove(o.id);
+                                FeedbackService.logro(); // SONIDO: olla sacada a Listos
+                                p.sacarOlla(o.id);
+                              },
                               child: const Text('Sacar olla'),
                             ),
                           ),

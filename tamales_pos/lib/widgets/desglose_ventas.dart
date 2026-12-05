@@ -6,6 +6,7 @@ import '../models/pedido.dart';
 import '../theme/fogon_colores.dart';
 import 'icono_regalo.dart';
 import 'titulo_marcador.dart';
+import '../services/feedback_service.dart';
 
 /// Desglose interactivo de las ventas de un periodo por **tarifa**.
 class DesgloseVentasPorTarifa extends StatefulWidget {
@@ -30,8 +31,10 @@ class _DesgloseVentasPorTarifaState extends State<DesgloseVentasPorTarifa> {
   /// `true` si el movimiento es un regalo (precios en cero y no devolución).
   static bool _esRegalo(Pedido x) => x.esGratis && !x.esDevolucion;
 
-  void _alternar(_Grupo g) =>
-      setState(() => _seleccion = _seleccion == g ? null : g);
+  void _alternar(_Grupo g) {
+    FeedbackService.toque();
+    setState(() => _seleccion = _seleccion == g ? null : g);
+  }
 
   @override
   Widget build(BuildContext context) {

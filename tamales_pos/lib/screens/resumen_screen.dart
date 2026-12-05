@@ -12,6 +12,7 @@ import '../widgets/stepper_cantidad.dart';
 import '../widgets/tarjeta_estado_cuenta.dart';
 import '../widgets/tarjeta_pedido.dart';
 import '../widgets/titulo_marcador.dart';
+import '../services/feedback_service.dart';
 
 /// Pantalla de corte semanal, cobranza, devoluciones y analítica (Pestaña 3).
 class ResumenScreen extends StatefulWidget {
@@ -43,6 +44,7 @@ class _ResumenScreenState extends State<ResumenScreen> {
       colorConfirmar: c.acento,
     );
     if (ok && mounted) {
+      FeedbackService.logro();
       final etiqueta = DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now());
       context.read<PosController>().cerrarSemana(etiqueta);
       ScaffoldMessenger.of(context).showSnackBar(
@@ -123,6 +125,7 @@ class _ResumenScreenState extends State<ResumenScreen> {
     );
 
     if (confirmar == true && mounted) {
+      FeedbackService.exito();
       context.read<PosController>().registrarDevolucionCliente(
         cliente: cliente,
         devueltosPuerco: devPuerco,
@@ -226,7 +229,10 @@ class _ResumenScreenState extends State<ResumenScreen> {
             ButtonSegment(value: 2, label: Text('Actual')),
           ],
           selected: {_sel},
-          onSelectionChanged: (s) => setState(() => _sel = s.first),
+          onSelectionChanged: (s) {
+            if (s.first != _sel) FeedbackService.toque();
+            setState(() => _sel = s.first);
+          },
         ),
 
         if (_sel == 0 && anterioresIds.isNotEmpty) ...[
@@ -239,8 +245,10 @@ class _ResumenScreenState extends State<ResumenScreen> {
                   label: Text('Todas (${anterioresIds.length})'),
                   selected: filtroAnteriorActivo == null,
                   selectedColor: c.completadoSuave,
-                  onSelected: (_) =>
-                      setState(() => _semanaAnteriorSeleccionada = null),
+                  onSelected: (_) {
+                    if (filtroAnteriorActivo != null) FeedbackService.toque();
+                    setState(() => _semanaAnteriorSeleccionada = null);
+                  },
                 ),
                 const SizedBox(width: 8),
                 for (final id in anterioresIds) ...[
@@ -248,8 +256,10 @@ class _ResumenScreenState extends State<ResumenScreen> {
                     label: Text(id),
                     selected: filtroAnteriorActivo == id,
                     selectedColor: c.completadoSuave,
-                    onSelected: (_) =>
-                        setState(() => _semanaAnteriorSeleccionada = id),
+                    onSelected: (_) {
+                      if (filtroAnteriorActivo != id) FeedbackService.toque();
+                      setState(() => _semanaAnteriorSeleccionada = id);
+                    },
                   ),
                   const SizedBox(width: 8),
                 ],
@@ -342,8 +352,10 @@ class _ResumenScreenState extends State<ResumenScreen> {
               esHistorico: !esSemanaActual,
             ),
             onDevolucion: () => _abrirDialogoDevolucionCliente(d.key),
-            onLiquidarTodo: () =>
-                context.read<PosController>().liquidarDeudaCliente(d.key),
+            onLiquidarTodo: () {
+              FeedbackService.exito();
+              context.read<PosController>().liquidarDeudaCliente(d.key);
+            },
           ),
         const SizedBox(height: 20),
 

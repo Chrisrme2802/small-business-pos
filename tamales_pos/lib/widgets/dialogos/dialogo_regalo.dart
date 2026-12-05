@@ -5,6 +5,7 @@ import '../../controllers/pos_controller.dart';
 import '../../models/pedido.dart';
 import '../icono_regalo.dart';
 import '../stepper_cantidad.dart';
+import '../../services/feedback_service.dart';
 
 /// Abre el registro rápido de un **regalo**: solo piezas y motivo.
 Future<void> mostrarDialogoRegalo(BuildContext context) {
@@ -58,6 +59,8 @@ class _DialogoRegaloState extends State<_DialogoRegalo> {
       motivoRegalo: motivo,
     );
 
+    FeedbackService.exito();
+
     navigator.pop();
     messenger.showSnackBar(
       SnackBar(content: Text('Regalo registrado ($motivo)')),
@@ -106,7 +109,10 @@ class _DialogoRegaloState extends State<_DialogoRegalo> {
                     ChoiceChip(
                       label: Text(m),
                       selected: _motivo == m,
-                      onSelected: (_) => setState(() => _motivo = m),
+                      onSelected: (_) {
+                        FeedbackService.toque();
+                        setState(() => _motivo = m);
+                      },
                     ),
                 ],
               ),

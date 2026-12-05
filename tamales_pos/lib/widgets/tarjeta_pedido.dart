@@ -10,6 +10,7 @@ import 'dialogos/dialogo_editar_pedido.dart';
 import 'dialogos/dialogo_precio_especial.dart';
 import 'icono_regalo.dart';
 import 'tarjeta_ticket.dart';
+import '../services/feedback_service.dart';
 
 /// Tarjeta resumen de un pedido individual dentro de las listas de operación,
 /// cuentas por cobrar y desglose histórico.
@@ -42,6 +43,7 @@ class TarjetaPedido extends StatelessWidget {
 
     if (confirmar && context.mounted) {
       context.read<PosController>().cancelarPedido(pedido.id);
+      FeedbackService.error();
     }
   }
 
@@ -253,11 +255,16 @@ class TarjetaPedido extends StatelessWidget {
                                     final error = p.alternarEntregado(
                                       pedido.id,
                                     );
-                                    if (error != null && context.mounted) {
-                                      ScaffoldMessenger.of(context)
-                                          .showSnackBar(
-                                            SnackBar(content: Text(error)),
-                                          );
+                                    if (error != null) {
+                                      FeedbackService.error();
+                                      if (context.mounted) {
+                                        ScaffoldMessenger.of(context)
+                                            .showSnackBar(
+                                              SnackBar(content: Text(error)),
+                                            );
+                                      }
+                                    } else {
+                                      FeedbackService.exito();
                                     }
                                   },
                           ),
@@ -270,7 +277,10 @@ class TarjetaPedido extends StatelessWidget {
                               selectedColor: c.completadoSuave,
                               onSelected: cerrado
                                   ? null
-                                  : (_) => p.alternarPagado(pedido.id),
+                                  : (_) {
+                                      FeedbackService.exito();
+                                      p.alternarPagado(pedido.id);
+                                    },
                             ),
                         ],
                       ),
