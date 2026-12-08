@@ -13,6 +13,7 @@ import '../widgets/tarjeta_estado_cuenta.dart';
 import '../widgets/tarjeta_pedido.dart';
 import '../widgets/titulo_marcador.dart';
 import '../services/feedback_service.dart';
+import '../widgets/campo_busqueda.dart';
 
 /// Pantalla de corte semanal, cobranza, devoluciones y analítica (Pestaña 3).
 class ResumenScreen extends StatefulWidget {
@@ -31,6 +32,8 @@ class _ResumenScreenState extends State<ResumenScreen> {
     locale: 'es_MX',
     symbol: '\$',
   );
+
+  final TextEditingController _busquedaCtrl = TextEditingController();
 
   Future<void> _cerrarSemana() async {
     final c = context.colores;
@@ -133,6 +136,12 @@ class _ResumenScreenState extends State<ResumenScreen> {
         regresarACongelado: aCongelado,
       );
     }
+  }
+
+  @override
+  void dispose() {
+    _busquedaCtrl.dispose();
+    super.dispose();
   }
 
   @override
@@ -320,13 +329,9 @@ class _ResumenScreenState extends State<ResumenScreen> {
           esSemanaActual ? 'Módulo de cuentas' : 'Pedidos por cliente',
         ),
         const SizedBox(height: 8),
-        TextField(
-          decoration: const InputDecoration(
-            prefixIcon: Icon(Icons.search),
-            hintText: 'Buscar tienda o cliente',
-            isDense: true,
-            border: OutlineInputBorder(),
-          ),
+        CampoBusqueda(
+          controller: _busquedaCtrl,
+          hint: 'Buscar tienda o cliente',
           onChanged: (v) => setState(() => _busquedaCuentas = v),
         ),
         const SizedBox(height: 8),

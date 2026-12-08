@@ -356,6 +356,21 @@ class PosController extends ChangeNotifier {
     if (actual.semanaCerrada) return _msgSoloLectura;
 
     final nuevoEstado = !actual.entregado;
+    final hoy = DateTime(
+      DateTime.now().year,
+      DateTime.now().month,
+      DateTime.now().day,
+    );
+
+    if (nuevoEstado &&
+        actual.horaEntrega != null &&
+        DateTime(
+          actual.horaEntrega!.year,
+          actual.horaEntrega!.month,
+          actual.horaEntrega!.day,
+        ).isAfter(hoy)) {
+      return 'Este pedido es para otro día: no se puede entregar todavía.';
+    }
 
     if (nuevoEstado && !actual.sinMovimientoInventario) {
       final faltanPuerco = actual.cantidadPuerco - _inventario.puercoCocidos;
@@ -639,8 +654,23 @@ class PosController extends ChangeNotifier {
   void liquidarDeudaCliente(String cliente) {
     final modificados = <Pedido>[];
     final ahora = DateTime.now();
+    final hoy = DateTime(ahora.year, ahora.month, ahora.day);
+
     for (int i = 0; i < _pedidos.length; i++) {
       final actual = _pedidos[i];
+
+      final esFuturo =
+          actual.horaEntrega != null &&
+          DateTime(
+            actual.horaEntrega!.year,
+            actual.horaEntrega!.month,
+            actual.horaEntrega!.day,
+          ).isAfter(hoy);
+
+      if (!actual.entregado && !actual.esDevolucion && !esFuturo) {
+        _ajustarInventarioPorEntrega(actual, entregando: true);
+      }
+
       if (actual.cliente == cliente &&
           !actual.pagado &&
           !actual.cancelado &&

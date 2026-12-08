@@ -29,6 +29,16 @@ class TarjetaPedido extends StatelessWidget {
     symbol: '\$',
   );
 
+  static DateTime _soloDia(DateTime d) => DateTime(d.year, d.month, d.day);
+
+  bool get _esFuturo {
+    if (pedido.cancelado || pedido.entregado || pedido.horaEntrega == null) {
+      return false;
+    }
+    final hoy = _soloDia(DateTime.now());
+    return _soloDia(pedido.horaEntrega!).isAfter(hoy);
+  }
+
   Future<void> _confirmarCancelacion(BuildContext context) async {
     final c = context.colores;
     final confirmar = await confirmarConEspera(
@@ -67,6 +77,17 @@ class TarjetaPedido extends StatelessWidget {
       fondo = c.acentoSuave;
       texto = c.tinta;
       etiqueta = 'Inmediato · ${_hora(pedido.horaRegistro)}';
+    } else if (_esFuturo) {
+      final hoy = _soloDia(DateTime.now());
+      final manana = hoy.add(const Duration(days: 1));
+      final diaEntrega = _soloDia(pedido.horaEntrega!);
+      final horaStr = DateFormat.Hm().format(pedido.horaEntrega!);
+      icono = Icons.event_available;
+      fondo = c.completadoSuave;
+      texto = c.completado;
+      etiqueta = diaEntrega == manana
+          ? 'Mañana · $horaStr'
+          : '${DateFormat('dd/MM').format(pedido.horaEntrega!)} · $horaStr';
     } else if (pedido.horaEntrega!.isBefore(DateTime.now())) {
       icono = Icons.warning_amber_rounded;
       fondo = c.alertaSuave;
@@ -110,6 +131,7 @@ class TarjetaPedido extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.colores;
     final p = context.read<PosController>();
+    final futuro = _esFuturo;
 
     final partes = <String>[
       if (pedido.cantidadPuerco > 0) '${pedido.cantidadPuerco} Puerco',
@@ -131,13 +153,21 @@ class TarjetaPedido extends StatelessWidget {
       elevation: 0,
       color: pedido.cancelado
           ? c.fondo
-          : (resaltado ? c.acentoSuave : c.tarjeta),
+          : (resaltado
+                ? c.acentoSuave
+                : (futuro
+                      ? c.completadoSuave.withValues(alpha: 0.45)
+                      : c.tarjeta)),
       shape: RoundedRectangleBorder(
         side: BorderSide(
           color: pedido.cancelado
               ? c.alerta.withValues(alpha: 0.45)
-              : (resaltado ? c.acento : c.borde),
-          width: resaltado ? 2 : 1,
+              : (resaltado
+                    ? c.acento
+                    : (futuro
+                          ? c.completado.withValues(alpha: 0.55)
+                          : c.borde)),
+          width: (resaltado || futuro) ? 1.5 : 1,
         ),
         borderRadius: BorderRadius.circular(10),
       ),
@@ -245,11 +275,13 @@ class TarjetaPedido extends StatelessWidget {
                         children: [
                           FilterChip(
                             label: Text(
-                              pedido.entregado ? 'Entregado' : 'Por entregar',
+                              pedido.entregado
+                                  ? 'Entregado'
+                                  : (futuro ? 'Para otro día' : 'Por entregar'),
                             ),
                             selected: pedido.entregado,
                             selectedColor: c.completadoSuave,
-                            onSelected: cerrado
+                            onSelected: (cerrado || futuro)
                                 ? null
                                 : (_) {
                                     final error = p.alternarEntregado(

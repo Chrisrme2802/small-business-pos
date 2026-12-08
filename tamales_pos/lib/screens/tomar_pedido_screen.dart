@@ -39,6 +39,7 @@ class _TomarPedidoScreenState extends State<TomarPedidoScreen> {
   int _formKey = 0;
 
   static const int _diasAtras = 90;
+  static const int _diasAdelante = 60;
 
   static final NumberFormat _moneda = NumberFormat.currency(
     locale: 'es_MX',
@@ -47,8 +48,30 @@ class _TomarPedidoScreenState extends State<TomarPedidoScreen> {
 
   int get _piezas => _cantPuerco + _cantElote;
 
+  static DateTime _soloDia(DateTime d) => DateTime(d.year, d.month, d.day);
+
   bool get _esDiaPasado =>
-      _fecha != null && !_mismoDia(_fecha!, DateTime.now());
+      _fecha != null && _soloDia(_fecha!).isBefore(_soloDia(DateTime.now()));
+
+  bool get _esDiaFuturo =>
+      _fecha != null && _soloDia(_fecha!).isAfter(_soloDia(DateTime.now()));
+
+  bool get _esMomentoPasado {
+    if (_esDiaPasado) return true;
+    if ((_fecha == null || _mismoDia(_fecha!, DateTime.now())) &&
+        _hora != null) {
+      final ahora = DateTime.now();
+      final elegido = DateTime(
+        ahora.year,
+        ahora.month,
+        ahora.day,
+        _hora!.hour,
+        _hora!.minute,
+      );
+      return elegido.isBefore(ahora);
+    }
+    return false;
+  }
 
   static bool _mismoDia(DateTime a, DateTime b) =>
       a.year == b.year && a.month == b.month && a.day == b.day;
@@ -60,29 +83,34 @@ class _TomarPedidoScreenState extends State<TomarPedidoScreen> {
       initialTime: _hora ?? TimeOfDay.now(),
     );
     FeedbackService.toque();
-    if (t != null) setState(() => _hora = t);
+    if (t != null) {
+      setState(() {
+        _hora = t;
+        if (!_esMomentoPasado) {
+          _yaEntregado = false;
+          _yaCobrado = false;
+        }
+      });
+    }
   }
 
   /// Abre el selector de día directamente al tocar "Día: Hoy".
   Future<void> _elegirDia() async {
-    final hoy = DateTime.now();
-    final hoySinHora = DateTime(hoy.year, hoy.month, hoy.day);
+    final hoySinHora = _soloDia(DateTime.now());
     final d = await showDatePicker(
       context: context,
       helpText: 'Día del pedido',
       initialDate: _fecha ?? hoySinHora,
       firstDate: hoySinHora.subtract(const Duration(days: _diasAtras)),
-      lastDate: hoySinHora,
+      lastDate: hoySinHora.add(const Duration(days: _diasAdelante)),
     );
     FeedbackService.toque();
     if (d != null) {
       setState(() {
-        if (_mismoDia(d, hoySinHora)) {
-          _fecha = null;
+        _fecha = _mismoDia(d, hoySinHora) ? null : d;
+        if (!_esMomentoPasado) {
           _yaEntregado = false;
           _yaCobrado = false;
-        } else {
-          _fecha = d;
         }
       });
     }
@@ -92,9 +120,13 @@ class _TomarPedidoScreenState extends State<TomarPedidoScreen> {
   String _etiquetaDia() {
     if (_fecha == null) return 'Día: Hoy';
     final hoy = DateTime.now();
-    final ayer = hoy.subtract(const Duration(days: 1));
     if (_mismoDia(_fecha!, hoy)) return 'Día: Hoy';
-    if (_mismoDia(_fecha!, ayer)) return 'Día: Ayer';
+    if (_mismoDia(_fecha!, hoy.add(const Duration(days: 1)))) {
+      return 'Día: Mañana';
+    }
+    if (_mismoDia(_fecha!, hoy.subtract(const Duration(days: 1)))) {
+      return 'Día: Ayer';
+    }
     return 'Día: ${DateFormat('d MMM', 'es_MX').format(_fecha!)}';
   }
 
@@ -102,13 +134,18 @@ class _TomarPedidoScreenState extends State<TomarPedidoScreen> {
     final p = context.read<PosController>();
     final ahora = DateTime.now();
     final dia = _fecha ?? ahora;
-    final esOtroDia = _esDiaPasado;
+    final esOtroDiaPasado = _esDiaPasado;
+    final momentoPasado = _esMomentoPasado;
 
     DateTime enDia(TimeOfDay t) =>
         DateTime(dia.year, dia.month, dia.day, t.hour, t.minute);
 
-    final entrega = _hora != null ? enDia(_hora!) : null;
-    final registro = esOtroDia
+    // Si es día futuro y no eligieron hora, conserva la hora actual en esa fecha futura.
+    final entrega = _hora != null
+        ? enDia(_hora!)
+        : (_esDiaFuturo ? enDia(TimeOfDay.fromDateTime(ahora)) : null);
+
+    final registro = esOtroDiaPasado
         ? enDia(_hora ?? TimeOfDay.fromDateTime(ahora))
         : null;
 
@@ -119,9 +156,9 @@ class _TomarPedidoScreenState extends State<TomarPedidoScreen> {
       cantidadElote: _cantElote,
       horaEntrega: entrega,
       horaRegistro: registro,
-      entregado: esOtroDia && _yaEntregado,
-      pagado: esOtroDia && _yaCobrado,
-      historico: esOtroDia,
+      entregado: momentoPasado && _yaEntregado,
+      pagado: momentoPasado && _yaCobrado,
+      historico: esOtroDiaPasado,
     );
     FeedbackService.exito();
     setState(() => _creado = pedido);
@@ -300,7 +337,7 @@ class _TomarPedidoScreenState extends State<TomarPedidoScreen> {
               ),
 
               // Opciones extra solo cuando se elige un día pasado
-              if (_esDiaPasado) ...[
+              if (_esMomentoPasado) ...[
                 Divider(height: 1, color: c.borde),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
@@ -345,10 +382,22 @@ class _TomarPedidoScreenState extends State<TomarPedidoScreen> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Un pedido ya entregado no se descuenta de los Listos de hoy.',
+                        _esDiaPasado
+                            ? 'Un pedido ya entregado de otro día no se descuenta de los Listos de hoy.'
+                            : 'Si marcas "Ya entregado", se descontará ahora de tus Listos.',
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
                     ],
+                  ),
+                ),
+              ],
+              if (_esDiaFuturo) ...[
+                Divider(height: 1, color: c.borde),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+                  child: Text(
+                    'Pedido programado para otro día: no resta ni aparta tamales de tus Listos de hoy.',
+                    style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ),
               ],

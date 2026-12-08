@@ -13,6 +13,7 @@ import '../widgets/stepper_cantidad.dart';
 import '../widgets/tarjeta_pedido.dart';
 import '../widgets/titulo_marcador.dart';
 import '../services/feedback_service.dart';
+import '../widgets/campo_busqueda.dart';
 
 /// Pantalla principal de operación diaria del punto de venta (Pestaña 1).
 class OperacionScreen extends StatefulWidget {
@@ -363,14 +364,9 @@ class _OperacionScreenState extends State<OperacionScreen> {
           const SizedBox(height: 18),
           TituloMarcador('Pedidos', key: _keyPedidos),
           const SizedBox(height: 8),
-          TextField(
+          CampoBusqueda(
             controller: _busquedaCtrl,
-            decoration: const InputDecoration(
-              prefixIcon: Icon(Icons.search),
-              hintText: 'Buscar cliente',
-              isDense: true,
-              border: OutlineInputBorder(),
-            ),
+            hint: 'Buscar cliente',
             onChanged: (v) => setState(() => _busqueda = v),
           ),
           const SizedBox(height: 8),
