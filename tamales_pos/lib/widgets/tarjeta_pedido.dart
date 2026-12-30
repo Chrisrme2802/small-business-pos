@@ -132,6 +132,7 @@ class TarjetaPedido extends StatelessWidget {
     final c = context.colores;
     final p = context.read<PosController>();
     final futuro = _esFuturo;
+    final esTienda = pedido.tarifa == TipoTarifa.tienda;
 
     final partes = <String>[
       if (pedido.cantidadPuerco > 0) '${pedido.cantidadPuerco} Puerco',
@@ -148,26 +149,24 @@ class TarjetaPedido extends StatelessWidget {
     final admitePrecioEspecial =
         !pedido.pagado && !pedido.esDevolucion && !pedido.esGratis;
 
+    // Color de fondo y borde según tarifa (tienda = ámbar, público = verde)
+    final Color colorFondoTarifa =
+        (esTienda ? c.acentoSuave : c.completadoSuave).withValues(alpha: 0.45);
+    final Color colorBordeTarifa = (esTienda ? c.acento : c.completado)
+        .withValues(alpha: 0.55);
+
     return Card(
       margin: const EdgeInsets.symmetric(vertical: 4),
       elevation: 0,
       color: pedido.cancelado
           ? c.fondo
-          : (resaltado
-                ? c.acentoSuave
-                : (futuro
-                      ? c.completadoSuave.withValues(alpha: 0.45)
-                      : c.tarjeta)),
+          : (resaltado ? c.acentoSuave : colorFondoTarifa),
       shape: RoundedRectangleBorder(
         side: BorderSide(
           color: pedido.cancelado
               ? c.alerta.withValues(alpha: 0.45)
-              : (resaltado
-                    ? c.acento
-                    : (futuro
-                          ? c.completado.withValues(alpha: 0.55)
-                          : c.borde)),
-          width: (resaltado || futuro) ? 1.5 : 1,
+              : (resaltado ? c.acento : colorBordeTarifa),
+          width: (resaltado || futuro) ? 1.8 : 1.2,
         ),
         borderRadius: BorderRadius.circular(10),
       ),

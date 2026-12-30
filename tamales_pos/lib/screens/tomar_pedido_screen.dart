@@ -10,6 +10,7 @@ import '../widgets/stepper_cantidad.dart';
 import '../widgets/tarjeta_ticket.dart';
 import '../widgets/titulo_marcador.dart';
 import '../widgets/icono_regalo.dart';
+import '../widgets/campo_busqueda_autocompletado.dart';
 import '../services/feedback_service.dart';
 
 /// Pantalla de captura rápida de pedidos y generación de ticket (Pestaña 2).
@@ -211,26 +212,12 @@ class _TomarPedidoScreenState extends State<TomarPedidoScreen> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        // 1. Campo Nombre hasta arriba (según boceto)
-        Autocomplete<String>(
-          key: ValueKey(_formKey),
-          optionsBuilder: (v) => p.clientesFrecuentes.where(
-            (cliente) => cliente.toLowerCase().contains(v.text.toLowerCase()),
-          ),
+        // Campo de busqueda con autocompletado
+        CampoBusquedaAutocompletado(
+          fieldKey: ValueKey(_formKey),
           onSelected: (v) => setState(() => _nombre = v),
-          fieldViewBuilder: (ctx, ctrl, focus, _) => TextField(
-            controller: ctrl,
-            focusNode: focus,
-            textCapitalization: TextCapitalization.words,
-            decoration: const InputDecoration(
-              labelText: 'Nombre (opcional, vacío = Mostrador)',
-              border: OutlineInputBorder(),
-              isDense: true,
-            ),
-            onChanged: (v) => setState(() => _nombre = v),
-          ),
+          onChanged: (v) => setState(() => _nombre = v),
         ),
-        const SizedBox(height: 14),
 
         // 2. Título "Pedido" + tarjeta compacta de Tarifa / Regalo / Día / Hora
         const TituloMarcador('Pedido'),

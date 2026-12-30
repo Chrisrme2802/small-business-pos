@@ -12,8 +12,10 @@ import '../widgets/stepper_cantidad.dart';
 import '../widgets/tarjeta_estado_cuenta.dart';
 import '../widgets/tarjeta_pedido.dart';
 import '../widgets/titulo_marcador.dart';
-import '../services/feedback_service.dart';
+import '../widgets/modal_perfil_cliente.dart';
 import '../widgets/campo_busqueda.dart';
+import '../widgets/dialogos/dialogo_devolucion.dart';
+import '../services/feedback_service.dart';
 
 /// Pantalla de corte semanal, cobranza, devoluciones y analítica (Pestaña 3).
 class ResumenScreen extends StatefulWidget {
@@ -56,84 +58,6 @@ class _ResumenScreenState extends State<ResumenScreen> {
             'Semana cerrada. Ya puedes registrar pedidos de la nueva semana.',
           ),
         ),
-      );
-    }
-  }
-
-  Future<void> _abrirDialogoDevolucionCliente(String cliente) async {
-    int devPuerco = 0;
-    int devElote = 0;
-    bool aCongelado = true;
-
-    final confirmar = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setS) => AlertDialog(
-          title: Text('Devolución · $cliente'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Se registrará un abono en la cuenta de $cliente sin modificar sus pedidos anteriores.',
-                  style: Theme.of(ctx).textTheme.bodySmall,
-                ),
-                const SizedBox(height: 12),
-                StepperCantidad(
-                  etiqueta: 'Puerco devueltos',
-                  valor: devPuerco,
-                  onChanged: (v) => setS(() => devPuerco = v),
-                ),
-                const SizedBox(height: 12),
-                StepperCantidad(
-                  etiqueta: 'Elote devueltos',
-                  valor: devElote,
-                  onChanged: (v) => setS(() => devElote = v),
-                ),
-                const SizedBox(height: 16),
-                const Text(
-                  'Reingresar tamales a:',
-                  style: TextStyle(fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(height: 6),
-                SegmentedButton<bool>(
-                  segments: const [
-                    ButtonSegment(value: true, label: Text('Congelado')),
-                    ButtonSegment(
-                      value: false,
-                      label: Text('Listo (calientes)'),
-                    ),
-                  ],
-                  selected: {aCongelado},
-                  onSelectionChanged: (s) => setS(() => aCongelado = s.first),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancelar'),
-            ),
-            FilledButton(
-              onPressed: (devPuerco + devElote) > 0
-                  ? () => Navigator.pop(ctx, true)
-                  : null,
-              child: const Text('Registrar devolución'),
-            ),
-          ],
-        ),
-      ),
-    );
-
-    if (confirmar == true && mounted) {
-      FeedbackService.exito();
-      context.read<PosController>().registrarDevolucionCliente(
-        cliente: cliente,
-        devueltosPuerco: devPuerco,
-        devueltosElote: devElote,
-        regresarACongelado: aCongelado,
       );
     }
   }
@@ -190,7 +114,6 @@ class _ResumenScreenState extends State<ResumenScreen> {
     }
 
     final movimientosVigentes = movimientos.where((x) => !x.cancelado).toList();
-    final soloPedidos = movimientos.where((x) => !x.esDevolucion).toList();
     final soloPedidosVigentes = movimientosVigentes
         .where((x) => !x.esDevolucion)
         .toList();
@@ -204,9 +127,15 @@ class _ResumenScreenState extends State<ResumenScreen> {
         .fold<double>(0, (a, x) => a + x.totalPesos);
     final porCobrar = (total - encaja).clamp(0.0, double.infinity);
 
-    final porDia = <int, List<Pedido>>{};
-    for (final x in soloPedidos) {
-      porDia.putIfAbsent(x.horaRegistro.weekday, () => []).add(x);
+    // Agrupa por fecha real (sin hora), incluyendo pedidos y devoluciones
+    final porDia = <DateTime, List<Pedido>>{};
+    for (final x in movimientos) {
+      final fechaSoloDia = DateTime(
+        x.horaRegistro.year,
+        x.horaRegistro.month,
+        x.horaRegistro.day,
+      );
+      porDia.putIfAbsent(fechaSoloDia, () => []).add(x);
     }
 
     final esSemanaActual = _sel == 2;
@@ -309,7 +238,7 @@ class _ResumenScreenState extends State<ResumenScreen> {
           )
         else
           for (final dia in (porDia.keys.toList()..sort()))
-            _DiaTile(dia: dia, pedidos: porDia[dia]!, moneda: _moneda),
+            _DiaTile(dia: dia, movimientos: porDia[dia]!, moneda: _moneda),
 
         const SizedBox(height: 8),
         Row(
@@ -356,7 +285,8 @@ class _ResumenScreenState extends State<ResumenScreen> {
               movimientos: d.value,
               esHistorico: !esSemanaActual,
             ),
-            onDevolucion: () => _abrirDialogoDevolucionCliente(d.key),
+            onDevolucion: () =>
+                mostrarDialogoDevolucionCliente(context, cliente: d.key),
             onLiquidarTodo: () {
               FeedbackService.exito();
               context.read<PosController>().liquidarDeudaCliente(d.key);
@@ -422,9 +352,29 @@ class _CuentaClienteTile extends StatelessWidget {
       ),
       child: ExpansionTile(
         shape: const Border(),
-        title: Text(
-          cliente,
-          style: const TextStyle(fontWeight: FontWeight.w700),
+        title: InkWell(
+          onTap: () => mostrarPerfilCliente(
+            context,
+            cliente: cliente,
+            onDevolucion: esHistorico ? null : onDevolucion,
+          ),
+          borderRadius: BorderRadius.circular(6),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 2),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: Text(
+                    cliente,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Icon(Icons.open_in_new, size: 16, color: c.tintaSuave),
+              ],
+            ),
+          ),
         ),
         subtitle: Text(
           '${moneda.format(saldoNeto)} · ${pedidosVigentes.length} pedido(s) ($totalPuerco P / $totalElote E)'
@@ -583,26 +533,27 @@ class _Kpi extends StatelessWidget {
 }
 
 class _DiaTile extends StatelessWidget {
-  final int dia;
-  final List<Pedido> pedidos;
+  final DateTime dia;
+  final List<Pedido> movimientos;
   final NumberFormat moneda;
 
   const _DiaTile({
     required this.dia,
-    required this.pedidos,
+    required this.movimientos,
     required this.moneda,
   });
 
   @override
   Widget build(BuildContext context) {
     final nombreDia = toBeginningOfSentenceCase(
-      DateFormat('EEEE', 'es_MX').format(DateTime(2024, 1, dia)),
+      DateFormat('EEEE dd/MM', 'es_MX').format(dia),
     );
     final porHora = <int, List<Pedido>>{};
-    for (final x in pedidos) {
+    for (final x in movimientos) {
       porHora.putIfAbsent(x.horaRegistro.hour, () => []).add(x);
     }
-    final total = pedidos
+    // totalPesos ya es negativo cuando esDevolucion == true
+    final total = movimientos
         .where((x) => !x.cancelado)
         .fold<double>(0, (a, x) => a + x.totalPesos);
 
@@ -617,9 +568,14 @@ class _DiaTile extends StatelessWidget {
         for (final h in (porHora.keys.toList()..sort()))
           ExpansionTile(
             title: Text(
-              '${DateFormat('hh:00 a').format(DateTime(2024, 1, 1, h))}  ·  ${porHora[h]!.length} pedidos',
+              '${DateFormat('hh:00 a').format(DateTime(dia.year, dia.month, dia.day, h))}  ·  ${porHora[h]!.length} mov.',
             ),
-            children: [for (final x in porHora[h]!) TarjetaPedido(pedido: x)],
+            children: [
+              for (final x in porHora[h]!)
+                x.esDevolucion
+                    ? _TarjetaDevolucion(devolucion: x, moneda: moneda)
+                    : TarjetaPedido(pedido: x),
+            ],
           ),
       ],
     );

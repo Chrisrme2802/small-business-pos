@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
 
 import '../models/configuracion_precios.dart';
@@ -21,9 +24,39 @@ class PosController extends ChangeNotifier {
   ConfiguracionPrecios _precios = const ConfiguracionPrecios();
   Inventario _inventario = const Inventario();
   final List<Pedido> _pedidos = [];
+  final Set<String> _clientesOcultos = {};
 
   bool _estaCargando = true;
   String? _errorConexion;
+
+  int _pendientesSync = 0;
+  StreamSubscription<List<ConnectivityResult>>? _connSub;
+
+  /// Cantidad de operaciones guardadas localmente pendientes de subir a Supabase.
+  int get pendientesSync => _pendientesSync;
+
+  String? _clientePreparado;
+  TipoTarifa? _tarifaPreparada;
+  int _solicitudTabPedido = 0;
+
+  int get solicitudTabPedido => _solicitudTabPedido;
+
+  /// Solicita cambiar a la pestaña de Tomar Pedido con nombre y tarifa precargados.
+  void prepararPedidoParaCliente(String cliente, TipoTarifa tarifa) {
+    _clientePreparado = cliente.trim();
+    _tarifaPreparada = tarifa;
+    _solicitudTabPedido++;
+    notifyListeners();
+  }
+
+  /// Consume los datos precargados una sola vez (para que no se repitan).
+  ({String cliente, TipoTarifa tarifa})? consumirPedidoPreparado() {
+    if (_clientePreparado == null || _tarifaPreparada == null) return null;
+    final res = (cliente: _clientePreparado!, tarifa: _tarifaPreparada!);
+    _clientePreparado = null;
+    _tarifaPreparada = null;
+    return res;
+  }
 
   /// Mensaje devuelto al intentar modificar un pedido de una semana cerrada.
   static const String _msgSoloLectura =
@@ -32,6 +65,18 @@ class PosController extends ChangeNotifier {
   /// Crea una instancia de [PosController] e inicia la sincronización inicial.
   PosController() {
     inicializar();
+    _connSub = Connectivity().onConnectivityChanged.listen((resultados) {
+      final hayRed = resultados.any((r) => r != ConnectivityResult.none);
+      if (hayRed && _pendientesSync > 0) {
+        sincronizarPendientes();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _connSub?.cancel();
+    super.dispose();
   }
 
   /// Indica si la aplicación aún está descargando el estado inicial de la nube.
@@ -55,7 +100,8 @@ class PosController extends ChangeNotifier {
       ? (puerco: _precios.puercoTienda, elote: _precios.eloteTienda)
       : (puerco: _precios.puercoPublico, elote: _precios.elotePublico);
 
-  /// Descarga las tarifas, el inventario y todos los movimientos desde Supabase.
+  /// Descarga las tarifas, el inventario y todos los movimientos desde Supabase
+  /// (o desde la caché local si no hay internet).
   Future<void> inicializar() async {
     _estaCargando = true;
     _errorConexion = null;
@@ -68,21 +114,43 @@ class PosController extends ChangeNotifier {
       _pedidos
         ..clear()
         ..addAll(datos.pedidos);
+      _pendientesSync = datos.pendientesSync;
+      if (datos.desdeCache) {
+        _errorConexion = 'Sin internet: mostrando copia local.';
+      }
     } catch (e) {
-      _errorConexion = 'No se pudo conectar con Supabase: $e';
+      _errorConexion = 'No se pudo cargar datos: $e';
     } finally {
       _estaCargando = false;
       notifyListeners();
     }
   }
 
-  /// Ejecuta una escritura en la nube sin bloquear la UI, reportando fallos.
+  /// Sube a Supabase las operaciones que quedaron pendientes sin internet.
+  Future<void> sincronizarPendientes() async {
+    try {
+      final restantes = await _db.sincronizarPendientes();
+      _pendientesSync = restantes;
+      if (restantes == 0) _errorConexion = null;
+      notifyListeners();
+    } catch (e) {
+      debugPrint('Aún sin conexión para sincronizar: $e');
+    }
+  }
+
+  /// Ejecuta una escritura en la nube sin bloquear la UI, guardando en cola
+  /// local si falla la conexión.
   Future<void> _persistir(Future<void> Function() operacion) async {
     try {
       await operacion();
+      _pendientesSync = await _db.contarPendientes();
+      if (_pendientesSync == 0) _errorConexion = null;
+      notifyListeners();
     } catch (e) {
-      debugPrint('Error guardando en Supabase: $e');
-      _errorConexion = 'No se pudo guardar en la nube: $e';
+      debugPrint('Guardado offline (pendiente de subir): $e');
+      _pendientesSync = await _db.contarPendientes();
+      _errorConexion =
+          'Sin internet: $_pendientesSync cambio(s) guardados en el dispositivo.';
       notifyListeners();
     }
   }
@@ -117,10 +185,22 @@ class PosController extends ChangeNotifier {
   List<String> get clientesFrecuentes {
     return _pedidos
         .map((p) => p.cliente.trim())
-        .where((nombre) => nombre.isNotEmpty && nombre != 'Mostrador')
+        .where(
+          (nombre) =>
+              nombre.isNotEmpty &&
+              nombre != 'Mostrador' &&
+              !_clientesOcultos.contains(nombre),
+        )
         .toSet()
         .toList()
       ..sort();
+  }
+
+  /// Oculta un cliente de las sugerencias del autocompletado sin borrar
+  /// sus pedidos del historial.
+  void ocultarClienteSugerido(String nombre) {
+    _clientesOcultos.add(nombre.trim());
+    notifyListeners();
   }
 
   /// Identificadores de semanas cerradas ordenadas de más reciente a más antigua.
@@ -279,13 +359,6 @@ class PosController extends ChangeNotifier {
 
   /// Registra un nuevo pedido congelando las tarifas vigentes del momento,
   /// lo persiste en Supabase y devuelve el [Pedido] creado.
-  ///
-  /// Si [gratis] es `true` el pedido es un regalo: precios en cero, marcado
-  /// como pagado (nunca queda por cobrar) y con su [motivoRegalo].
-  ///
-  /// Con [horaRegistro] el pedido se registra con esa fecha y hora (por
-  /// ejemplo, uno de ayer). Si además es [historico] y [entregado], se marca
-  /// entregado en esa fecha **sin** descontar de los Listos de hoy.
   Pedido agregarPedido({
     required String cliente,
     required TipoTarifa tarifa,
@@ -330,23 +403,26 @@ class PosController extends ChangeNotifier {
     );
 
     _pedidos.add(nuevo);
-    _persistir(() => _db.guardarPedido(nuevo));
-
     if (entregado) {
-      _ajustarInventarioPorEntrega(nuevo, entregando: true);
+      _ajustarInventarioPorEntrega(nuevo, entregando: true, persistir: false);
     }
 
+    _clientesOcultos.remove(nuevo.cliente);
     notifyListeners();
+
+    final invSnapshot = _inventario;
+    _persistir(() async {
+      await _db.guardarPedido(nuevo);
+      if (entregado && !nuevo.sinMovimientoInventario) {
+        await _db.guardarInventario(invSnapshot);
+      }
+    });
     return nuevo;
   }
 
   /// Alterna el estado de entrega validando que existan suficientes tamales
   /// **Listos** antes de marcar como entregado, y registra o limpia la hora
   /// exacta en que ocurrió la entrega (`horaEntregadoReal`).
-  ///
-  /// Devuelve `null` si la operación fue exitosa, o un mensaje descriptivo si
-  /// falta inventario listo por sacar de la olla o el pedido es de una semana
-  /// cerrada.
   String? alternarEntregado(String pedidoId) {
     final index = _pedidos.indexWhere((p) => p.id == pedidoId);
     if (index == -1) return null;
@@ -391,17 +467,24 @@ class PosController extends ChangeNotifier {
       limpiarHoraEntregadoReal: !nuevoEstado,
     );
     _pedidos[index] = actualizado;
-    _ajustarInventarioPorEntrega(actual, entregando: nuevoEstado);
+    _ajustarInventarioPorEntrega(
+      actual,
+      entregando: nuevoEstado,
+      persistir: false,
+    );
     notifyListeners();
 
-    _persistir(() => _db.guardarPedido(actualizado));
+    final invSnapshot = _inventario;
+    _persistir(() async {
+      await _db.guardarPedido(actualizado);
+      if (!actual.sinMovimientoInventario) {
+        await _db.guardarInventario(invSnapshot);
+      }
+    });
     return null;
   }
 
   /// Alterna el estado de pago de un pedido individual.
-  ///
-  /// No hace nada con pedidos cancelados, regalos (nunca se cobran) ni
-  /// pedidos de semanas cerradas.
   void alternarPagado(String pedidoId) {
     final index = _pedidos.indexWhere((p) => p.id == pedidoId);
     if (index == -1) return;
@@ -418,8 +501,6 @@ class PosController extends ChangeNotifier {
 
   /// Cancela un pedido conservándolo en el historial como `cancelado = true`
   /// y reingresando sus piezas a **Listos** si ya había sido marcado como entregado.
-  ///
-  /// No hace nada con pedidos ya cancelados o de semanas cerradas.
   void cancelarPedido(String pedidoId) {
     final index = _pedidos.indexWhere((p) => p.id == pedidoId);
     if (index == -1) return;
@@ -428,7 +509,7 @@ class PosController extends ChangeNotifier {
     if (actual.cancelado || actual.semanaCerrada) return;
 
     if (actual.entregado) {
-      _ajustarInventarioPorEntrega(actual, entregando: false);
+      _ajustarInventarioPorEntrega(actual, entregando: false, persistir: false);
     }
 
     final cancelado = actual.copyWith(
@@ -440,19 +521,17 @@ class PosController extends ChangeNotifier {
     _pedidos[index] = cancelado;
     notifyListeners();
 
-    _persistir(() => _db.guardarPedido(cancelado));
+    final invSnapshot = _inventario;
+    _persistir(() async {
+      await _db.guardarPedido(cancelado);
+      if (actual.entregado && !actual.sinMovimientoInventario) {
+        await _db.guardarInventario(invSnapshot);
+      }
+    });
   }
 
   /// Edita un pedido que aún no ha sido entregado ni cobrado y que pertenece a
   /// la semana actual.
-  ///
-  /// Conserva los precios con que se creó el pedido; solo si cambia la tarifa se
-  /// recalculan con las tarifas vigentes (los regalos conservan precio cero).
-  /// Si cambian las piezas o la tarifa se quita el precio especial. Registra la
-  /// hora de edición en [Pedido.horaUltimaEdicion] sin tocar la de creación.
-  /// Como el pedido todavía no se entrega, el inventario no se modifica.
-  ///
-  /// Devuelve `null` si todo salió bien o un mensaje descriptivo si no se pudo.
   String? editarPedido(
     String pedidoId, {
     required String cliente,
@@ -480,7 +559,6 @@ class PosController extends ChangeNotifier {
         cantidadPuerco != actual.cantidadPuerco ||
         cantidadElote != actual.cantidadElote;
 
-    // Solo se repreciaría con tarifas nuevas si cambió la tarifa y no es regalo.
     final repreciar = cambioTarifa && !actual.esGratis;
     final vigentes = _preciosVigentes(tarifa);
 
@@ -504,11 +582,6 @@ class PosController extends ChangeNotifier {
   }
 
   /// Fija, cambia o quita el precio especial (total acordado) de un pedido.
-  ///
-  /// Se permite mientras el pedido sea de la semana actual y no esté cobrado
-  /// ni cancelado. Pasar [nuevoTotal] en `null` quita el precio especial.
-  ///
-  /// Devuelve `null` si todo salió bien o un mensaje descriptivo si no se pudo.
   String? fijarPrecioEspecial(String pedidoId, double? nuevoTotal) {
     final index = _pedidos.indexWhere((p) => p.id == pedidoId);
     if (index == -1) return 'No se encontró el pedido.';
@@ -524,7 +597,6 @@ class PosController extends ChangeNotifier {
       return 'El precio debe ser mayor que cero (para regalos usa Gratis).';
     }
 
-    // Si coincide con el total calculado, equivale a no tener precio especial.
     final fijo =
         (nuevoTotal == null ||
             (nuevoTotal - actual.totalCalculado).abs() < 0.005)
@@ -542,9 +614,7 @@ class PosController extends ChangeNotifier {
     return null;
   }
 
-  /// Registra una devolución de mercancía a nombre de [cliente] sin alterar
-  /// sus pedidos originales, descontando su importe de su cuenta por cobrar
-  /// y reingresando las piezas a congelado o listo (caliente).
+  /// Registra una devolución de mercancía a nombre de [cliente].
   void registrarDevolucionCliente({
     required String cliente,
     required int devueltosPuerco,
@@ -594,13 +664,19 @@ class PosController extends ChangeNotifier {
     }
 
     notifyListeners();
-    _persistir(() => _db.guardarPedido(devolucion));
-    _persistir(() => _db.guardarInventario(_inventario));
+    final invSnapshot = _inventario;
+    _persistir(() async {
+      await _db.guardarPedido(devolucion);
+      await _db.guardarInventario(invSnapshot);
+    });
   }
 
   /// Descuenta o reintegra tamales cocidos listos al cambiar el estado de entrega.
-  void _ajustarInventarioPorEntrega(Pedido pedido, {required bool entregando}) {
-    // Pedidos históricos ya entregados no mueven el inventario de hoy.
+  void _ajustarInventarioPorEntrega(
+    Pedido pedido, {
+    required bool entregando,
+    bool persistir = true,
+  }) {
     if (pedido.sinMovimientoInventario) return;
     if (entregando) {
       _inventario = _inventario.copyWith(
@@ -627,7 +703,9 @@ class PosController extends ChangeNotifier {
             .clamp(0, 99999),
       );
     }
-    _persistir(() => _db.guardarInventario(_inventario));
+    if (persistir) {
+      _persistir(() => _db.guardarInventario(_inventario));
+    }
   }
 
   // --- Resumen y cuentas por cobrar ---
@@ -649,35 +727,38 @@ class PosController extends ChangeNotifier {
   }
 
   /// Liquida todos los pedidos y devoluciones pendientes de [cliente],
-  /// marcando además como `entregado: true` (con su hora de entrega) aquellos
-  /// pedidos que aún no lo estaban.
+  /// descontando del inventario únicamente los pedidos no entregados de ese
+  /// mismo cliente que no sean futuros.
   void liquidarDeudaCliente(String cliente) {
     final modificados = <Pedido>[];
+    var tocoInventario = false;
     final ahora = DateTime.now();
     final hoy = DateTime(ahora.year, ahora.month, ahora.day);
 
     for (int i = 0; i < _pedidos.length; i++) {
       final actual = _pedidos[i];
 
-      final esFuturo =
-          actual.horaEntrega != null &&
-          DateTime(
-            actual.horaEntrega!.year,
-            actual.horaEntrega!.month,
-            actual.horaEntrega!.day,
-          ).isAfter(hoy);
-
-      if (!actual.entregado && !actual.esDevolucion && !esFuturo) {
-        _ajustarInventarioPorEntrega(actual, entregando: true);
-      }
-
       if (actual.cliente == cliente &&
           !actual.pagado &&
           !actual.cancelado &&
           !actual.semanaCerrada) {
-        if (!actual.entregado && !actual.esDevolucion) {
-          _ajustarInventarioPorEntrega(actual, entregando: true);
+        final esFuturo =
+            actual.horaEntrega != null &&
+            DateTime(
+              actual.horaEntrega!.year,
+              actual.horaEntrega!.month,
+              actual.horaEntrega!.day,
+            ).isAfter(hoy);
+
+        if (!actual.entregado && !actual.esDevolucion && !esFuturo) {
+          _ajustarInventarioPorEntrega(
+            actual,
+            entregando: true,
+            persistir: false,
+          );
+          if (!actual.sinMovimientoInventario) tocoInventario = true;
         }
+
         final liquidado = actual.copyWith(
           pagado: true,
           entregado: true,
@@ -688,13 +769,18 @@ class PosController extends ChangeNotifier {
       }
     }
     notifyListeners();
-    _persistir(() => _db.guardarVariosPedidos(modificados));
+
+    final invSnapshot = _inventario;
+    _persistir(() async {
+      await _db.guardarVariosPedidos(modificados);
+      if (tocoInventario) {
+        await _db.guardarInventario(invSnapshot);
+      }
+    });
   }
 
   /// Archiva bajo [etiquetaSemana] los movimientos de la semana actual que ya
-  /// están **cerrados por completo**: los cancelados y los que están cobrados
-  /// **y** entregados. Los pedidos con algo pendiente (por cobrar o por
-  /// entregar) siguen abiertos, porque una vez archivados son de solo lectura.
+  /// están **cerrados por completo**.
   void cerrarSemana(String etiquetaSemana) {
     final modificados = <Pedido>[];
     for (int i = 0; i < _pedidos.length; i++) {
@@ -706,6 +792,30 @@ class PosController extends ChangeNotifier {
         modificados.add(archivado);
       }
     }
+    notifyListeners();
+    _persistir(() => _db.guardarVariosPedidos(modificados));
+  }
+
+  /// Renombra (o unifica si el nuevo nombre ya existía) a un cliente en todos
+  /// sus pedidos, devoluciones e historial.
+  void renombrarCliente(String nombreActual, String nuevoNombre) {
+    final limpio = nuevoNombre.trim();
+    if (limpio.isEmpty || limpio == nombreActual) return;
+
+    final modificados = <Pedido>[];
+    for (int i = 0; i < _pedidos.length; i++) {
+      final actual = _pedidos[i];
+      if (actual.cliente == nombreActual) {
+        final actualizado = actual.copyWith(cliente: limpio);
+        _pedidos[i] = actualizado;
+        modificados.add(actualizado);
+      }
+    }
+
+    if (modificados.isEmpty) return;
+
+    _clientesOcultos.remove(nombreActual);
+    _clientesOcultos.remove(limpio);
     notifyListeners();
     _persistir(() => _db.guardarVariosPedidos(modificados));
   }
